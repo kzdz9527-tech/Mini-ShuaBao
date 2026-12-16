@@ -3,7 +3,7 @@ const lengths=[1835618,432943,986384,380566,220993,204691,372758,212113,187371,4
 const catalog=Object.keys(table).map((file,i)=>({file,size:lengths[i]}))
 const total=catalog.reduce((size,row)=>size+row.size,0)
 const scope=self.registration.scope
-const bucket='starglade-v1:'+scope
+const bucket='shaushuashua-v1:'+scope
 const key=file=>scope+file+'?sg='+table[file]
 const allow=new Set(Object.keys(table).map(key))
 
