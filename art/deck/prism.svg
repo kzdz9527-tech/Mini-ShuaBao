@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<defs>
+<radialGradient id="g" cx=".5" cy=".8" r=".9"><stop stop-color="#458bff"/><stop offset=".6" stop-color="#193776"/><stop offset="1" stop-color="#101635"/></radialGradient>
+<g id="shard">
+ <path d="M0 0L-12 37 0 62 12 37Z" fill="#b4eaff"/>
+ <path d="M0 0L-3 32 -12 37Z" fill="#f4ffff"/>
+ <path d="M0 0L12 37 -3 32Z" fill="#8dafff"/>
+ <path d="M0 62L12 37 -3 32Z" fill="#4469f9"/>
+ <path d="M0 0L-3 32 0 62 3 29Z" fill="white"/>
+</g>
+</defs>
+<rect x="1" y="1" width="98" height="98" rx="14" fill="url(#g)" stroke="#8fafff" stroke-width="2"/>
+<path fill="#719dff" d="M49 94L13 60 45 80 50 31 56 79 91 60Z"/>
+<use href="#shard" transform="translate(10 29) rotate(-33) scale(.74 .94)"/>
+<use href="#shard" transform="translate(90 29) rotate(33) scale(.74 .94)"/>
+<use href="#shard" transform="translate(50 7) scale(1 1.19)"/>
+<path fill="#c0faff" d="M27 11L30 18 36 20 30 22 27 30 25 22 18 20 25 18ZM76 13L79 20 75 25 72 20ZM17 70L23 79 20 87 14 80Z"/>
+</svg>

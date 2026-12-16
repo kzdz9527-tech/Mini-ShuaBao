@@ -1,0 +1,14 @@
+{
+  "id": "./",
+  "name": "Starglade",
+  "short_name": "Starglade",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#061524",
+  "theme_color": "#061524",
+  "icons": [
+    {"src":"art/start/touch.png","type":"image/png","sizes":"192x192"},
+    {"src":"art/start/star.png","type":"image/png","sizes":"512x512"}
+  ]
+}

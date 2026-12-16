@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 80 80">
+<defs>
+ <radialGradient id="crown" cy=".65"><stop stop-color="#0078a0"/><stop offset=".53" stop-color="#03142b"/><stop offset="1" stop-color="#030819"/></radialGradient>
+ <linearGradient id="ore" x2=".25" y2="1"><stop stop-color="#fff4bb"/><stop offset=".27" stop-color="#efa123"/><stop offset=".55" stop-color="#fffad5"/><stop offset=".78" stop-color="#ffce73"/><stop offset="1" stop-color="#aa5b17"/></linearGradient>
+ <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fffac6"/><stop offset=".28" stop-color="#ffa22e"/><stop offset=".6" stop-color="#461e10"/></linearGradient>
+</defs>
+<rect x="1" y="1" width="78" height="78" rx="18" fill="url(#crown)"/>
+<path d="M8 40 A32 32 0 0 1 72 40M12 19 23 28 M68 19 57 28" fill="none" stroke="url(#sun)" stroke-width="2"/>
+<path d="M65 24 60 35Q47 14 28 24C10 35 21 67 49 58L49 48 44 44H70L64 49V63L59 61Q36 75 22 62C-1 44 15 9 44 14Q52 14 59 18L69 15Z" fill="url(#ore)" stroke="#15152c" stroke-width="1.3"/>
+<path d="M40 1 45 34 72 39 45 44 40 79 35 44 8 39 35 34Z" fill="#06dff9" stroke="#0a405b" stroke-width="1.4"/>
+<path d="M40 5 42 33 49 31 45 37 67 39 45 41 48 46 42 44 40 75 38 44 31 47 35 41 11 39 35 37 31 31 38 34Z" fill="white"/>
+</svg>
