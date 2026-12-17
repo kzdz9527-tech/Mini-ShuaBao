@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 48" fill="none" preserveAspectRatio="xMinYMid meet">
+  <defs>
+    <!-- Unified 35-degree calm gemstone light planes (low-noise, cohesive) -->
+    <linearGradient id="planeA" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c4b5fd" stop-opacity=".18"/>
+      <stop offset=".6" stop-color="#818cf8" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#312e81" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="planeB" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#67e8f9" stop-opacity=".14"/>
+      <stop offset=".5" stop-color="#a78bfa" stop-opacity=".07"/>
+      <stop offset="1" stop-color="#312e81" stop-opacity="0"/>
+    </linearGradient>
+    <!-- Primary sculpted prism blade gradient -->
+    <linearGradient id="spineMain" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e0f2fe" stop-opacity="1"/>
+      <stop offset=".28" stop-color="#67e8f9" stop-opacity=".95"/>
+      <stop offset=".65" stop-color="#8b5cf6" stop-opacity=".72"/>
+      <stop offset="1" stop-color="#6366f1" stop-opacity="0"/>
+    </linearGradient>
+    <!-- Stepped architectural cornice rail gradient -->
+    <linearGradient id="railFrame" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#c4b5fd" stop-opacity=".78"/>
+      <stop offset=".5" stop-color="#818cf8" stop-opacity=".46"/>
+      <stop offset=".88" stop-color="#6366f1" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#6366f1" stop-opacity="0"/>
+    </linearGradient>
+    <!-- Jewel fill -->
+    <linearGradient id="jewelCore" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f0f9ff"/>
+      <stop offset=".45" stop-color="#67e8f9"/>
+      <stop offset="1" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 1. Calm, parallel 35° crystal light bands for depth without clutter -->
+  <polygon points="18,0 132,0 98,48 0,48" fill="url(#planeA)"/>
+  <polygon points="148,0 246,0 212,48 114,48" fill="url(#planeB)"/>
+  <polygon points="268,0 356,0 322,48 234,48" fill="url(#planeA)" opacity=".6"/>
+
+  <!-- 2. Unified stepped architectural upper & lower cornice rails (all 45°/35° chamfers) -->
+  <path d="M4 13H42L52 8H134L146 14H264L274 19H388" stroke="url(#railFrame)" stroke-width="1.5" stroke-linejoin="miter"/>
+  <path d="M4 35H42L52 40H134L146 34H264L274 29H388" stroke="url(#railFrame)" stroke-width="1.5" stroke-linejoin="miter"/>
+
+  <!-- Subtle inner bevel accent segments inside the stepped bays -->
+  <path d="M56 12H130" stroke="#a5f3fc" stroke-width="1" opacity=".32"/>
+  <path d="M56 36H130" stroke="#a5f3fc" stroke-width="1" opacity=".32"/>
+  <path d="M152 17.5H258" stroke="#c4b5fd" stroke-width=".9" opacity=".24"/>
+  <path d="M152 30.5H258" stroke="#c4b5fd" stroke-width=".9" opacity=".24"/>
+
+  <!-- 3. Primary bold tapered prism spine (single continuous focal axis) -->
+  <polygon points="24,22.5 138,22.8 274,23.2 404,24 274,24.8 138,25.2 24,25.5" fill="url(#spineMain)"/>
+
+  <!-- 4. Integrated inner title clasp (replaces separate overlapping icon) -->
+  <path d="M2 16V8H24L16 11.5H6V16Z" fill="#c4b5fd" opacity=".9"/>
+  <path d="M2 32V40H24L16 36.5H6V32Z" fill="#c4b5fd" opacity=".9"/>
+  <path d="M7 24L16.5 14.5L26 24L16.5 33.5Z" fill="#130f26" stroke="#a5f3fc" stroke-width="1.6"/>
+  <path d="M11.5 24L16.5 19L21.5 24L16.5 29Z" fill="url(#jewelCore)"/>
+  <path d="M28 19.5L40 24L28 28.5" stroke="#c4b5fd" stroke-width="1.5" stroke-linejoin="miter" opacity=".88"/>
+
+  <!-- 5. Rhythmic aligned jewel nodes at exact structural step points -->
+  <!-- Mid node at step 1 (x=140) -->
+  <path d="M132 24L140 17.5L148 24L140 30.5Z" fill="#130f26" stroke="#a5f3fc" stroke-width="1.5"/>
+  <path d="M136 24L140 20.8L144 24L140 27.2Z" fill="#a5f3fc"/>
+
+  <!-- Outer node at step 2 (x=270) -->
+  <path d="M264 24L270 19L276 24L270 29Z" fill="#130f26" stroke="#c4b5fd" stroke-width="1.35"/>
+  <path d="M267.2 24L270 21.6L272.8 24L270 26.4Z" fill="#e0f2fe"/>
+
+  <!-- Delicate terminal star finial (x=344) -->
+  <g transform="translate(344 24)">
+    <path d="M0-5.2L1.2-1.2L5.2 0L1.2 1.2L0 5.2L-1.2 1.2L-5.2 0L-1.2-1.2Z" fill="#c4b5fd" opacity=".72"/>
+  </g>
+</svg>

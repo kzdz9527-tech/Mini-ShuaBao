@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 48" fill="none" preserveAspectRatio="xMinYMid meet">
+  <!-- Synchronized highlight glints locked onto the exact 3 structural jewels -->
+  <g transform="translate(16.5 24)">
+    <path d="M0-7.5L1.3-1.3L7.5 0L1.3 1.3L0 7.5L-1.3 1.3L-7.5 0L-1.3-1.3Z" fill="#f0f9ff" opacity=".95"/>
+  </g>
+  <g transform="translate(140 24)">
+    <path d="M0-6.5L1.2-1.2L6.5 0L1.2 1.2L0 6.5L-1.2 1.2L-6.5 0L-1.2-1.2Z" fill="#a5f3fc" opacity=".9"/>
+  </g>
+  <g transform="translate(270 24)">
+    <path d="M0-5.2L1-1L5.2 0L1 1L0 5.2L-1 1L-5.2 0L-1-1Z" fill="#e0f2fe" opacity=".82"/>
+  </g>
+  <g transform="translate(344 24)">
+    <path d="M0-4.2L.8-.8L4.2 0L.8 .8L0 4.2L-.8 .8L-4.2 0L-.8-.8Z" fill="#c4b5fd" opacity=".75"/>
+  </g>
+</svg>
