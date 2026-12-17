@@ -1,0 +1,6 @@
+{
+  "name":"ashwake-coast","type":"module","private":true,
+  "scripts":{"build":"node build.js"},
+  "dependencies":{"three":"0.174.0"},
+  "devDependencies":{"esbuild":"0.25.12"}
+}

@@ -1,5 +1,6 @@
 // Path of Starglade (星穹流放) — Loot Generation, Affix Rolling & Salvage Engine
 
+import { gearInfo } from '../data/gear.js';
 import {
   EQUIPMENT_SLOTS,
   BASE_ITEMS,
@@ -112,7 +113,12 @@ export function rollAffixForSlot(slot, ilvl = 1, existingMods = [], preferredKin
 /**
  * Generates a concrete equipment item instance (normal, magic, rare, or unique).
  */
-export function generateItem({
+export function generateItem(options) {
+  const item = rollItem(options);
+  return Object.assign(item, gearInfo(item));
+}
+
+function rollItem({
   ilvl = 1,
   slot = null,
   rarity = null,
@@ -155,8 +161,9 @@ export function generateItem({
   if (rarity === 'mythic' || mythicId) {
     let tpl = mythicId ? MYTHIC_ITEM_BY_ID[mythicId] : null;
     if (!tpl) {
-      const pool = slot ? MYTHIC_ITEMS.filter((u) => u.slot === slot) : MYTHIC_ITEMS;
-      const list = pool.length > 0 ? pool : MYTHIC_ITEMS;
+      const active = MYTHIC_ITEMS.filter(t => EQUIPMENT_SLOTS.includes(t.slot));
+      const pool = slot ? active.filter(u => u.slot === slot) : active;
+      const list = pool.length > 0 ? pool : active;
       tpl = list[randInt(0, list.length - 1)];
     }
     return {
@@ -258,6 +265,24 @@ function rollCurrency(waystoneTier = 1, bonusHighTier = 0) {
     }
     return w;
   });
+}
+
+// One playable base per illustration, without changing regular drop weights.
+export function gearShowcase() {
+  const seen = new Set();
+  const result = [];
+  for (const base of BASE_ITEMS) {
+    const { iconIndex } = gearInfo(base);
+    if (!EQUIPMENT_SLOTS.includes(base.slot) || seen.has(iconIndex)) continue;
+    seen.add(iconIndex);
+    const options = { ilvl: 85, baseId: base.id, rarity: ['normal', 'magic', 'rare'][iconIndex % 3] };
+    const match = list => list.find(t => t.baseId === base.id && t.slot === base.slot);
+    if (iconIndex % 6 === 4) options.pinkId = match(PINK_ITEMS)?.id;
+    if (iconIndex % 4 === 1) options.mythicId = match(MYTHIC_ITEMS)?.id;
+    if (iconIndex % 4 === 3) options.uniqueId = match(UNIQUE_ITEMS)?.id;
+    result.push(generateItem(options));
+  }
+  return result.sort((a, b) => b.gridH - a.gridH || b.gridW - a.gridW);
 }
 
 export function makeEquipmentDrop(item) {

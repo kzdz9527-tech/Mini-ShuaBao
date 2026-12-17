@@ -1,0 +1,109 @@
+[data-study] .armory{
+  --trim:linear-gradient(90deg,transparent,var(--s-metal),var(--s-bright),var(--s-metal),transparent);
+  --ruby:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--s-glow) 28%,transparent),transparent 82%),linear-gradient(var(--s-lit),var(--s-shade));
+  background:var(--s-base)!important;color:var(--s-ink);border-color:var(--s-metal)!important;
+  box-shadow:0 10px 24px #000b,0 0 0 2px var(--s-base),inset 0 0 0 1px var(--s-base),inset 0 0 0 2px var(--s-line),inset 0 0 0 4px var(--s-shade)!important;
+}
+[data-study] .armory::before,[data-study] .armory::after,[data-study] .armory .poe-panel-header::before,
+[data-study] .armory :is(.poe-inv-body,.poe-stash-body)::after{background-image:var(--s-corner)}
+[data-study] .armory .poe-panel-header{
+  border-color:var(--s-metal);
+  background:var(--s-weave,linear-gradient(transparent,transparent)),radial-gradient(ellipse at 50% 0,var(--s-lit),var(--s-shade) 55%,#090a13);
+  box-shadow:inset 0 1px var(--s-line),inset 0 -3px #0e0a16,inset 0 -4px var(--s-metal),inset 0 -7px 22px #0004;
+}
+[data-study] .armory .poe-panel-title{color:var(--s-bright);text-shadow:0 2px 3px #000}
+[data-study] .armory .poe-panel-title i,[data-study] .armory-metrics i{background:linear-gradient(120deg,var(--s-bright),var(--s-line),var(--s-metal),var(--s-bright))}
+[data-study] .armory .poe-panel-title i::before,[data-study] .armory-metrics i::before{background:radial-gradient(var(--s-lit),var(--s-shade))}
+[data-study] .armory .poe-panel-title svg,[data-study] .armory-metrics i svg{color:var(--s-bright)}
+[data-study] .armory-wing{box-shadow:0 1px #0006}
+[data-study] .armory-wing::before{background-image:var(--s-crest);background-size:min(260px,100%) auto;filter:drop-shadow(0 0 6px var(--s-lit))}
+[data-study] .armory .poe-close-btn{
+  border-color:var(--s-metal);color:var(--s-bright);background:var(--ruby);
+  box-shadow:0 0 0 2px var(--s-shade),0 0 0 3px var(--s-line);
+}
+[data-study] .armory :is(.poe-inv-body,.poe-stash-body){
+  border-color:var(--s-line);
+  background:radial-gradient(ellipse at 50% 0,var(--s-inset),var(--s-base) 78%)
+}
+[data-study] .armory button:not(.poe-close-btn,.poe-stash-swatch),
+[data-study] .armory .poe-dnf-currency-bar,[data-study] .armory kbd{
+  background:linear-gradient(var(--s-inset),var(--s-base));border-color:var(--s-line);
+  color:var(--s-ink);box-shadow:inset 0 1px #fff2,inset 0 0 0 2px #0002;text-shadow:none;
+}
+[data-study] .armory button.active:not(.poe-stash-swatch),
+[data-study] .armory button.poe-stash-buy-btn:not(.locked),
+[data-study] .poe-ui-root:has(.poe-stash-panel:not(.poe-hidden)) .armory [data-action=toggleStash]{
+  background:var(--ruby);border-color:var(--s-metal);color:var(--s-bright);
+  box-shadow:inset 0 1px #fff4,inset 0 -1px var(--s-line),inset 0 0 0 2px #0003,0 0 9px color-mix(in srgb,var(--s-accent) 15%,transparent);
+  text-shadow:0 1px 2px #0008;
+}
+[data-study] .poe-stash-tab-dot{box-shadow:0 0 6px var(--s-glow)}
+[data-study] .poe-stash-tab-cnt{color:var(--s-bright);background:#091021a6}
+[data-study] .armory .poe-dnf-stage{background:var(--s-shade) var(--s-stage) center/100% 100% no-repeat;border-color:var(--s-metal);box-shadow:inset 0 0 12px #0009,inset 0 0 0 3px #0005}
+[data-study] .armory .poe-dnf-score-pill{border-color:var(--s-metal);background:linear-gradient(var(--s-shade),#090914);color:var(--s-bright)}
+[data-study] .armory .poe-dnf-score-pill :is(svg,strong,em){color:var(--s-bright);border-color:var(--s-metal)}
+[data-study] .armory .poe-dnf-slot{background:radial-gradient(color-mix(in srgb,var(--quality) 29%,#100e1d),#0b0b16 80%);box-shadow:0 0 0 2px #000b,inset 0 0 0 2px #0008,0 3px 6px #000a}
+[data-study] .armory .poe-dnf-slot-name{color:#f8eedc;background:#0d0a12a3}
+[data-study] .armory .poe-dnf-grid-wrap{outline-color:var(--s-line);background:var(--s-base)}
+[data-study] .armory .poe-dnf-bag-grid{
+  background:radial-gradient(ellipse at 50% 46%,color-mix(in srgb,var(--s-shade) 67%,var(--s-base)),var(--s-base) 86%);
+  border-color:var(--s-line);box-shadow:inset 0 0 0 2px var(--s-base),inset 0 0 0 3px var(--s-line),inset 0 0 16px #0007
+}
+[data-study] .armory .gear-empty{
+  background:linear-gradient(140deg,color-mix(in srgb,var(--s-inset) 40%,transparent),color-mix(in srgb,var(--s-base) 69%,transparent));
+  border-color:color-mix(in srgb,var(--s-line) 55%,transparent);
+  box-shadow:inset 0 1px 4px #0009,inset 0 -1px #fff1,0 0 0 1px #0006;
+}
+[data-study] .armory .poe-dnf-bag-grid::before{background-image:var(--s-sigil);background-size:55% auto;opacity:.34}
+[data-study] .armory.poe-stash-panel .poe-dnf-bag-grid::before{background-size:46% auto}
+[data-study] .armory .poe-dnf-cur-cell,[data-study] .armory .poe-dnf-cur-cell strong,[data-study] .armory .poe-stash-tip{color:var(--s-ink);border-color:var(--s-line)}
+[data-study] .armory .poe-dnf-cur-cell svg,[data-study] .armory-stats h3{color:var(--s-metal)}
+[data-study] .armory .poe-stash-tip span+span::before{background:var(--s-metal)}
+[data-study] .armory-stats{
+  background:linear-gradient(color-mix(in srgb,var(--s-inset) 93%,transparent),color-mix(in srgb,var(--s-base) 90%,transparent)),var(--s-sigil) center/74% auto no-repeat;
+  border-color:var(--s-line);box-shadow:inset 0 0 0 3px color-mix(in srgb,var(--s-line) 26%,transparent);
+}
+[data-study] .armory-stats h3::before,[data-study] .armory-stats h3::after{background:linear-gradient(90deg,transparent,var(--s-metal))}
+[data-study] .armory-metrics>div{background:linear-gradient(125deg,var(--s-shade),#0d0c19);border-color:var(--s-metal);box-shadow:inset 0 0 0 2px #0005,inset 0 0 0 3px #fff2}
+[data-study] .armory-metrics span,[data-study] .armory-metrics b{color:var(--s-bright)}
+[data-study] .armory-row,[data-study] .armory-row b{color:var(--s-ink);border-color:color-mix(in srgb,var(--s-line) 45%,transparent);background:none}
+
+[data-study=violet]{--s-weave:radial-gradient(#ede0ff75 .8px,transparent 1px) 2px 1px/51px 36px,radial-gradient(#c586ff94 .7px,transparent 1.4px) 4px 12px/73px 24px}
+[data-study=violet] .armory button:not(.poe-close-btn,.poe-stash-swatch){border-radius:1px 12px 1px 12px}
+[data-study=violet] .armory .poe-dnf-bag-tab.active::before{content:'✦';color:#ffebff;text-shadow:0 0 9px #fee1ff}
+[data-study=violet] .armory .poe-dnf-slot{border-radius:15px 15px 3px 3px}
+[data-study=grove]{--s-weave:repeating-linear-gradient(120deg,transparent 0 13px,#b8ffbd0a 14px,transparent 16px)}
+[data-study=grove] .armory button:not(.poe-close-btn,.poe-stash-swatch){border-radius:20px 4px}
+[data-study=grove] .armory .poe-dnf-slot{border-radius:14px 3px}
+[data-study=grove] .armory .poe-dnf-col.right .poe-dnf-slot{border-radius:3px 14px}
+[data-study=grove] .armory .gear-empty{border-radius:5px}
+[data-study=frost]{--s-weave:repeating-linear-gradient(115deg,#dbf8ff0b 0 10px,transparent 10px 51px,#dbf8ff0a 52px 54px,transparent 54px 58px)}
+[data-study=frost] .armory button:not(.poe-stash-swatch),[data-study=frost] .armory .poe-panel-title i{
+  border-radius:0;clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px)
+}
+[data-study=frost] .armory .poe-dnf-slot{border-radius:0}
+[data-study=solar]{--s-weave:repeating-linear-gradient(45deg,#ffdb8d14 0 1px,transparent 1px 11px),repeating-linear-gradient(-45deg,#ffdb8d14 0 1px,transparent 1px 11px)}
+[data-study=solar] .armory .poe-dnf-bag-grid{background:radial-gradient(#f4e3bf,#cbaf7b);box-shadow:inset 0 0 0 3px #7f541e,inset 0 0 24px #8e6335}
+[data-study=solar] .armory .gear-empty{box-shadow:inset 0 2px 5px #5d391c40,0 1px #fffa;border-color:#9673408a;background:linear-gradient(150deg,#d9bc8759,#fff6d650)}
+[data-study=solar] .armory .poe-dnf-bag-grid::before{opacity:.25}
+[data-study=solar] .armory button:not(.poe-close-btn,.poe-stash-swatch,.active){box-shadow:inset 0 0 0 2px #fff4d05c,0 1px 2px #5025104d}
+[data-study=solar] .armory button:is(.poe-stash-quick-btn,.poe-dnf-stage-btn,.poe-dnf-mini-btn){background:linear-gradient(#fff5d5,#caa86c);color:#322211}
+[data-study=solar] .armory :is(.poe-dnf-cur-cell svg,.armory-stats h3){color:#794911}
+[data-study=solar] .armory-row svg{stroke:#734417}
+[data-study=solar] .armory .poe-dnf-cell:not(.craft-target){
+  background:radial-gradient(ellipse at 50% 40%,color-mix(in srgb,var(--quality) 20%,#fdf1cf),color-mix(in srgb,var(--quality) 25%,#ae9162));
+  box-shadow:inset 0 0 12px #63401670,inset 0 0 0 2px #fff3ce66,0 0 0 1px #704828;
+  border-color:color-mix(in srgb,var(--quality) 70%,black)
+}
+[data-study=solar] .armory .poe-dnf-cell::before{background:none}
+[data-study=solar] .armory .poe-dnf-cell .poe-icon{filter:drop-shadow(0 2px 2px #3e210b96)}
+[data-study=solar] .armory .poe-dnf-cell::after{--lit:linear-gradient(color-mix(in srgb,var(--quality) 65%,black) 0 100%)}
+[data-study] .armory .poe-dnf-bag-grid::before{opacity:.26}
+[data-study] .armory .poe-dnf-bag-grid::before,[data-study] .armory .armory-stats{background-repeat:no-repeat}
+[data-study] .armory .poe-dnf-score-pill{border-radius:8px 2px}
+[data-study=grove] .armory .poe-dnf-score-pill{border-radius:16px}
+[data-study=frost] .armory .poe-dnf-score-pill{border-radius:0}
+[data-study] .armory .poe-dnf-slot{border-color:color-mix(in srgb,var(--quality) 70%,var(--s-metal))}
+[data-study] .armory .poe-dnf-slot::after{border-color:var(--s-bright)}
+[data-study] .armory .poe-dnf-slot .poe-icon{filter:drop-shadow(0 2px 3px #000b)}
+[data-study] .armory .poe-dnf-cur-cell strong{font-weight:700}

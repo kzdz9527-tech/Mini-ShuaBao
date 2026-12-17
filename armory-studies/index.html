@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>星穹军械库 · 界面选色</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0a0a11;color:#f1eee8;font:15px/1.5 "Microsoft YaHei",sans-serif}
+main{width:min(97%,1710px);margin:0 auto 30px}
+header,nav,section{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{margin:15px 0;justify-content:space-between}
+h1{font:600 19px/1.4 SimSun,serif;letter-spacing:2px;color:#edcf98;margin:0}
+button{color:#c6c4d2;background:#181820;cursor:pointer;font:inherit;border:1px solid #383741;border-radius:4px;padding:7px 13px}
+button:focus-visible,button:hover{color:white;outline:1px solid var(--t,#eacb87)}
+button[aria-pressed=true]{color:var(--t,#f6dfac);border-color:currentColor;background:#25232d}
+section{margin-bottom:13px;justify-content:center}
+section button::before{content:'';display:inline-block;width:10px;height:10px;transform:rotate(45deg);background:var(--t);margin:0 10px 0 2px}
+#overview{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+article{min-width:0}
+article button{display:flex;align-items:center;width:100%;margin-bottom:7px;gap:9px;color:var(--t);font-size:clamp(14px,1.15vw,19px);font-weight:bold;background:linear-gradient(100deg,color-mix(in srgb,var(--t) 14%,#101019),#101019);border:1px solid color-mix(in srgb,var(--t) 35%,#101019)}
+article b{font:600 1.15em Georgia;color:var(--t)}
+article span{margin-left:auto;font-size:.78em;color:#d0ccd6;font-weight:400}
+a{display:block;color:inherit;text-decoration:none}
+img{display:block;width:100%;height:auto}
+#large img{max-height:calc(100dvh - 138px);object-fit:contain}
+[hidden]{display:none!important}
+@media(max-width:1100px){#overview{grid-template-columns:repeat(2,1fr)}article button{padding:7px}article span{font-size:12px}nav button,section button{padding:5px 8px;font-size:13px}}
+@media(max-width:640px){article span{display:none}header{justify-content:center}#overview{gap:5px}main{width:98%}}
+body.print main{margin:0;width:100%;padding:12px}
+body.print header,body.print article span{display:none}
+body.print #overview{grid-template-columns:repeat(2,1fr);gap:12px}
+body.print article a{height:662px;overflow:hidden;border-bottom:1px solid var(--t);border-radius:0 0 4px 4px}
+body.print article button{font-size:21px;padding:6px 16px;justify-content:center;letter-spacing:2px}
+body.print article span{display:block;font-size:15px;letter-spacing:1px}
+body:not(.print) #overview{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 12px}
+body:not(.print) #overview.pair,body:not(.print) #overview.stash{grid-template-columns:repeat(2,minmax(0,1fr))}
+#overview article img{cursor:zoom-in}
+#overview article a{overflow:hidden}
+#overview article button{text-align:left}
+#overview .legacy-stash{aspect-ratio:1040/1016}
+#overview .legacy-stash img{width:157.69%;transform:translate(-.73%,-1.15%)}
+@media(max-width:930px){
+ body:not(.print) #overview{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body:not(.print) #overview.pair,body:not(.print) #overview.stash{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>星穹军械库 · 主题对比</h1>
+<nav><button data-view="pair">新款 E / F</button><button data-view="full">仓库与装备栏</button><button data-view="stash">仓库对比</button><button data-view="bag">装备栏对比</button><button data-view="stats">角色属性</button></nav>
+</header>
+<section hidden></section>
+<div id="overview"></div>
+<a id="large" hidden target="_blank"><img alt="仓库和装备栏"></a>
+</main>
+<script>
+const themes=[
+ ['violet','黑紫 · 月蚀','#c699ff','月牙与紫晶'],
+ ['grove','翡翠 · 森庭','#8ae7b3','藤叶与古金'],
+ ['frost','冰蓝 · 霜境','#89dfff','雪晶与冷银'],
+ ['solar','象牙金 · 日冕','#ffda91','羊皮纸与日轮'],
+ ['azure','深蓝 · 星澜','#7fdcff','蓝晶与金色云纹'],
+ ['ink','黑金 · 墨曜','#ebd9b7','象牙白铭牌与星盘']
+];
+const $=q=>document.querySelector(q);
+const print=location.search==='?print';
+let selected=4,mode=print?'bag':'pair';
+if(print)document.body.classList.add('print');
+function draw(){
+ const single=mode==='full';
+ $('#overview').hidden=single;
+ $('#large').hidden=!single;
+ $('section').hidden=!single;
+ document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',mode===b.dataset.view));
+ const path=themes[selected][0]+'.png';
+ $('#large').href=path;
+ $('#large img').src=path;
+ $('#large img').alt=themes[selected][1]+' · 仓库和装备栏';
+ $('section').innerHTML=themes.map(([,name,color],i)=>'<button style="--t:'+color+'" aria-pressed="'+(i===selected)+'" data-pick="'+i+'">'+String.fromCharCode(i+65)+' '+name+'</button>').join('');
+ $('#overview').className=mode;
+ const order=print?[0,1,2,3]:mode==='pair'?[4,5]:[4,5,0,1,2,3];
+ if(!single)$('#overview').innerHTML=order.map(i=>{
+   const [id,name,color,desc]=themes[i];
+   const crop=mode==='stash'&&i<4;
+   const src=id+((mode==='pair'||crop)?'':'-'+mode)+'.png';
+   return '<article style="--t:'+color+'"><button data-pick="'+i+'"><b>'+String.fromCharCode(i+65)+'</b>'+name+'<span>'+desc+'</span></button><a class="'+(crop?'legacy-stash':'')+'" href="'+src+'" target="_blank"><img alt="'+name+'" src="'+src+'"></a></article>';
+ }).join('');
+}
+document.onclick=e=>{
+ const b=e.target.closest('button');
+ if(!b)return;
+ if(b.dataset.view)mode=b.dataset.view;
+ if(b.dataset.pick!=null){selected=Number(b.dataset.pick);mode='full'}
+ draw();
+};
+document.onkeydown=e=>{
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){selected=(selected+(e.key==='ArrowRight'?1:themes.length-1))%themes.length;mode='full';draw()}
+ if(e.key==='Escape'){mode='pair';draw()}
+};
+draw();
+</script>
+</body></html>

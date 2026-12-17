@@ -7,6 +7,7 @@
 import { CLASSES, CLASS_BY_ID } from '../data/classes.js';
 import { ACTIVE_SKILL_BY_ID, SUPPORT_GEM_BY_ID, computeEffectiveSkill } from '../data/skills.js';
 import { CURRENCIES } from '../data/items.js';
+import { gearUrl } from '../data/gear.js';
 import { getSaveSummary } from '../systems/save.js';
 import { ICON_ATLAS as BRIDGE_ICON_ATLAS } from '../assetBridge.js';
 
@@ -14,17 +15,18 @@ import { createTooltipController } from './tooltips.js';
 import { createTitleScreen } from './titleScreen.js';
 import { createHud } from './hud.js';
 import { createInventoryPanel } from './inventoryPanel.js';
+import { createStashPanel } from './stashPanel.js';
 import { createGemsPanel } from './gemsPanel.js';
 import { createPassiveTreePanel } from './passiveTreePanel.js';
 import { createMapDevicePanel } from './mapDevicePanel.js';
 import { createGmPanel } from './gmPanel.js';
+import { createSettingsPanel } from './settingsPanel.js';
 
 const skillIcons = new Map(Object.values(ACTIVE_SKILL_BY_ID)
   .filter(skill => skill.iconUrl)
   .map(skill => [skill.iconIndex, { url: skill.iconUrl, cols: 1, rows: 1 }]));
 
 const FALLBACK_ICON_ATLAS = {
-  items: { url: './art/deck/items.webp', cols: 3, rows: 3, tileW: 192, tileH: 192, imgW: 576, imgH: 576 },
   spells: { url: './art/deck/spells.webp', cols: 3, rows: 3, tileW: 168, tileH: 168, imgW: 504, imgH: 504 },
   skills: { url: './art/start/moves.webp', cols: 4, rows: 10, tileW: 106, tileH: 106, imgW: 424, imgH: 1060 },
 };
@@ -46,6 +48,14 @@ export function createUIManager(containerEl, callbacks = {}, options = {}) {
 
   function applyIconStyle(el, atlasName, index = 0, sizePx = 32, fallbackColor = null, fallbackLabel = '') {
     if (!el) return;
+    if (atlasName === 'equip') {
+      el.textContent = '';
+      el.style.background = `url("${gearUrl(index)}") center / contain no-repeat`;
+      if (!el.closest('.poe-dnf-cell')) {
+        el.style.width = el.style.height = sizePx + 'px';
+      }
+      return;
+    }
     // Map 'spells' requests to the 4x10 (40-icon) 'skills' atlas so all 18 active skills get unique icons!
     const resolvedName = (atlasName === 'spells' && (iconAtlas?.skills || FALLBACK_ICON_ATLAS.skills))
       ? 'skills'
@@ -86,9 +96,12 @@ export function createUIManager(containerEl, callbacks = {}, options = {}) {
   const tooltip = createTooltipController(rootEl, { applyIconStyle });
 
   const titleScreen = createTitleScreen(rootEl, {
-    onStartGame: (classId, resumeSave) => {
-      callbacks.onStartGame?.(classId, resumeSave);
+    onStartGame: (classId, resumeSave, mapId) => {
+      callbacks.onStartGame?.(classId, resumeSave, mapId);
     },
+    applyIconStyle,
+    tooltip,
+    onOpenSettings: () => openPanel('settings'),
   });
 
   // Configure Title Screen immediately with canonical class & save data
@@ -118,6 +131,12 @@ export function createUIManager(containerEl, callbacks = {}, options = {}) {
       applyIconStyle,
       onClose: () => closePanel('inventory'),
     }),
+    stash: createStashPanel(rootEl, {
+      callbacks,
+      tooltip,
+      applyIconStyle,
+      onClose: () => closePanel('stash'),
+    }),
     gems: createGemsPanel(rootEl, {
       callbacks,
       tooltip,
@@ -138,6 +157,10 @@ export function createUIManager(containerEl, callbacks = {}, options = {}) {
       callbacks,
       onClose: () => closePanel('gm'),
     }),
+    settings: createSettingsPanel(rootEl, {
+      callbacks,
+      onClose: () => closePanel('settings'),
+    }),
   };
 
   panels.inventory.configure({ currencyOrbs: CURRENCIES });
@@ -154,8 +177,10 @@ export function createUIManager(containerEl, callbacks = {}, options = {}) {
     if (!p) return;
     p.hide();
     if (activePanelName === name) {
-      activePanelName = null;
-      hud.setActivePanelButton(null);
+      if (name === 'stash' && panels.inventory.isOpen()) activePanelName = 'inventory';
+      else if (name === 'inventory' && panels.stash.isOpen()) activePanelName = 'stash';
+      else activePanelName = null;
+      hud.setActivePanelButton(activePanelName);
     }
     tooltip.hide();
   }
@@ -163,12 +188,14 @@ export function createUIManager(containerEl, callbacks = {}, options = {}) {
   function openPanel(name) {
     const target = panels[name];
     if (!target) return;
+    const isInvStashPair = (a, b) =>
+      (a === 'inventory' && b === 'stash') || (a === 'stash' && b === 'inventory');
     for (const [key, p] of Object.entries(panels)) {
-      if (key !== name && p.isOpen()) p.hide();
+      if (key !== name && !isInvStashPair(key, name) && p.isOpen()) p.hide();
     }
     activePanelName = name;
     target.show(lastSnapshot);
-    hud.setActivePanelButton(name);
+    hud.setActivePanelButton(name === 'stash' && panels.inventory.isOpen() ? 'inventory' : name);
   }
 
   function togglePanel(name) {
@@ -246,13 +273,15 @@ export function createUIManager(containerEl, callbacks = {}, options = {}) {
     const eq = snap.equipment || {};
     const eqStr = Object.values(eq).map(i => i ? `${i.uid || i.id}:${i.rarity}:${i.mods?.length || 0}` : '-').join('|');
     const inv = snap.inventory || [];
-    const invStr = inv.map(i => i ? `${i.uid || i.id}:${i.rarity}:${i.mods?.length || 0}` : '-').join('|');
+    const invStr = inv.map(i => i ? `${i.uid || i.id}:${i.rarity}:${i.mods?.length || 0}:${i.bagCell}` : '-').join('|');
     const skStr = (snap.skillSlots || []).map(s => s ? `${s.skill?.id || ''}:${(s.supportIds || []).join(',')}` : '-').join('|');
     const pt = snap.passiveTree?.allocated || snap.allocatedPassives || [];
     const ptLen = pt instanceof Set ? pt.size : pt.length;
     const ws = snap.waystones || [];
     const wsStr = ws.map(w => `${w.uid || w.tier}:${w.rarity}:${w.mods?.length || 0}`).join('|');
-    return `${snap.player.level}|${Math.floor(snap.player.gold)}|${snap.player.passivePoints}|${ptLen}|${cStr}|${eqStr}|${invStr}|${skStr}|${wsStr}|${snap.gmGodMode ? 1 : 0}|${snap.gmNoShake ? 1 : 0}|${snap.zone?.escalationStage || 1}`;
+    const st = snap.stash;
+    const stStr = st ? `${st.activeTab}:${(st.tabs || []).map(t => `${t.name}:${t.color}:${(t.items || []).map(i => i ? `${i.uid || i.id}:${i.bagCell ?? ''}` : '-').join(';')}`).join(',')}` : '';
+    return `${snap.player.level}|${Math.floor(snap.player.gold)}|${snap.player.passivePoints}|${ptLen}|${cStr}|${eqStr}|${invStr}|${skStr}|${wsStr}|${stStr}|${snap.gmGodMode ? 1 : 0}|${snap.gmNoShake ? 1 : 0}|${snap.zone?.escalationStage || 1}`;
   }
 
   function update(snapshot, dt = 0.016) {
@@ -260,14 +289,17 @@ export function createUIManager(containerEl, callbacks = {}, options = {}) {
     lastSnapshot = norm;
     hud.update(norm, dt);
 
-    if (activePanelName && panels[activePanelName]) {
+    const anyOpen = Object.values(panels).some(p => p.isOpen());
+    if (anyOpen) {
       const now = performance.now();
       const digest = computePanelDigest(norm);
       // Re-render open modal immediately on structural/crafting changes, or throttled every 220ms for live stat updates
       if (digest !== lastPanelDigest || now - lastPanelRenderAt > 220) {
         lastPanelDigest = digest;
         lastPanelRenderAt = now;
-        panels[activePanelName].update(norm);
+        for (const p of Object.values(panels)) {
+          if (p.isOpen()) p.update(norm);
+        }
       }
     }
   }
@@ -275,8 +307,10 @@ export function createUIManager(containerEl, callbacks = {}, options = {}) {
   function forcePanelRefresh(snapshot) {
     if (snapshot) lastSnapshot = normalizeSnapshot(snapshot);
     lastPanelDigest = '';
-    if (activePanelName && panels[activePanelName] && lastSnapshot) {
-      panels[activePanelName].update(lastSnapshot);
+    if (lastSnapshot) {
+      for (const p of Object.values(panels)) {
+        if (p.isOpen()) p.update(lastSnapshot);
+      }
     }
   }
 
@@ -328,6 +362,7 @@ export function createUIManager(containerEl, callbacks = {}, options = {}) {
     handleEscape,
     spawnDamageNumber: (opts) => hud.spawnDamageNumber(opts),
     pushToast: (text, kind, durationMs) => hud.pushToast(text, kind, durationMs),
+    pushLootLog: (entry) => hud.pushLootLog(entry),
     setIconAtlas: (atlas) => {
       if (atlas) iconAtlas = atlas;
     },

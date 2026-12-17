@@ -2,19 +2,17 @@
 // poe2/ui/tooltips.js — Authentic Path of Exile 2 Framed Tooltips & Comparison
 // ============================================================================
 
+import { gearInfo } from '../data/gear.js';
+
 const SLOT_LABELS = {
   weapon: '武器',
-  offhand: '副手',
   helmet: '头盔',
-  shoulder: '护肩',
   body: '胸甲',
   gloves: '护手',
   belt: '腰带',
-  pants: '护腿',
   boots: '战靴',
   amulet: '项链',
-  ring: '左戒',
-  ring2: '右戒',
+  ring: '戒指',
 };
 
 const RARITY_LABELS = {
@@ -165,6 +163,7 @@ function renderItemCardHtml(item, opts = {}) {
   const name = item.name || item.baseName || '未知物品';
   const slotLabel = SLOT_LABELS[item.slot] || item.type || '装备';
   const baseNameDiff = item.baseName && item.baseName !== name ? item.baseName : '';
+  const { gridW, gridH, iconIndex } = gearInfo(item);
   const ilvl = item.ilvl ?? item.itemLevel ?? 1;
   const implicits = Array.isArray(item.implicits)
     ? item.implicits
@@ -227,13 +226,13 @@ function renderItemCardHtml(item, opts = {}) {
     <div class="poe-tooltip poe-tt-item-card rarity-${escapeHtml(rarity)}">
       <div class="poe-tt-item-hero">
         <div class="poe-tt-icon-frame">
-          <span class="poe-icon" data-tt-icon="${item.iconIndex ?? 0}" data-tt-name="${escapeHtml(name)}"></span>
+          <span class="poe-icon" data-tt-icon="${iconIndex}" data-tt-name="${escapeHtml(name)}"></span>
         </div>
         <div class="poe-tt-hero-info">
           ${compareTag}
           <div class="poe-tt-name">${escapeHtml(name)}</div>
           <div class="poe-tt-hero-sub">
-            <span class="poe-tt-ilvl">装备等阶 ${ilvl}</span>
+            <span class="poe-tt-ilvl">装备等阶 ${ilvl} · ${gridW}×${gridH} 格</span>
             <span class="poe-tt-seal-badge"><i>${escapeHtml(rMeta.seal)}</i>${escapeHtml(rMeta.title)}${escapeHtml(slotLabel)}</span>
           </div>
         </div>

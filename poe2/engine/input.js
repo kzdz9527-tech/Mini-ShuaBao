@@ -85,6 +85,7 @@ export function createInputManager(canvas, THREE, callbacks = {}) {
     KeyG: 'gems',
     KeyP: 'passive',
     KeyM: 'map',
+    KeyO: 'settings',
     F9: 'gm',
     Backquote: 'gm',
     Tab: 'overlayMap',

@@ -3,8 +3,10 @@
 //                  Corner Minimap, [Tab] Overlay Map, Pooled Loot & Dmg Numbers
 // ============================================================================
 
+import { gearInfo } from '../data/gear.js';
 import { escapeHtml } from './tooltips.js';
-import { glyph, vessel, actionFrame, quickTools } from './hudArt.js';
+import { glyph, vessel, actionFrame, quickTools, flaskButton } from './hudArt.js';
+import { flaskCost, flaskRecovery } from '../systems/flasks.js';
 import { createVessel } from './vessel.js';
 import { CURRENCY_BY_ID } from '../data/items.js';
 import { ACTIVE_SKILL_BY_ID, SUPPORT_GEM_BY_ID } from '../data/skills.js';
@@ -64,9 +66,12 @@ export function createHud(rootEl, { callbacks, tooltip, applyIconStyle }) {
           <span class="poe-boss-name" data-ref="bossName">星冠领主</span>
           <span class="poe-boss-tag" data-ref="bossTag">异界首领</span>
         </div>
-        <div class="poe-boss-hp-track">
-          <div class="poe-boss-hp-fill" data-ref="bossHpFill" style="width:100%"></div>
-          <div class="poe-boss-hp-label" data-ref="bossHpLabel">0 / 0</div>
+        <div class="poe-boss-hp-row">
+          <div class="poe-boss-hp-track" data-ref="bossHpTrack">
+            <div class="poe-boss-hp-fill" data-ref="bossHpFill" style="width:100%"></div>
+            <div class="poe-boss-hp-label" data-ref="bossHpLabel">0 / 0</div>
+          </div>
+          <span class="poe-dnf-bar-count" data-ref="bossBarCount">×50</span>
         </div>
         <div class="poe-boss-stagger-row">
           <span class="poe-boss-stagger-label" data-ref="bossStaggerLabel">重度晕眩</span>
@@ -82,8 +87,11 @@ export function createHud(rootEl, { callbacks, tooltip, applyIconStyle }) {
           <span class="poe-enemy-name" data-ref="enemyName">敌人</span>
           <span class="poe-enemy-hp-text" data-ref="enemyHpText">0 / 0</span>
         </div>
-        <div class="poe-bar-track">
-          <div class="poe-bar-fill-hp" data-ref="enemyHpFill" style="width:100%"></div>
+        <div class="poe-enemy-hp-row">
+          <div class="poe-bar-track" data-ref="enemyHpTrack">
+            <div class="poe-bar-fill-hp" data-ref="enemyHpFill" style="width:100%"></div>
+          </div>
+          <span class="poe-dnf-bar-count poe-hidden" data-ref="enemyBarCount">×20</span>
         </div>
         <div class="poe-bar-track-sm">
           <div class="poe-bar-fill-stagger" data-ref="enemyStaggerFill" style="width:0%"></div>
@@ -105,6 +113,7 @@ export function createHud(rootEl, { callbacks, tooltip, applyIconStyle }) {
       <div class="hud-xp"><span class="hud-xp-track"><i data-ref="xpBarFill"></i></span><span data-ref="xpLabel"></span></div>
     </div>
     <div class="poe-bottom-hud">
+      ${flaskButton('life', 0)}
       ${vessel('life','生命')}
       <div class="hud-actions">
         ${actionFrame()}
@@ -127,6 +136,7 @@ export function createHud(rootEl, { callbacks, tooltip, applyIconStyle }) {
         </button>
       </div>
       ${vessel('mana','法力')}
+      ${flaskButton('mana', 1)}
     </div>
     <nav class="poe-quick-btns" aria-label="战斗快捷菜单">${quickTools()}</nav>
   `;
@@ -175,6 +185,49 @@ export function createHud(rootEl, { callbacks, tooltip, applyIconStyle }) {
   const miniCtx = refs.minimapCanvas.getContext('2d');
   const updateLife = createVessel(refs, 'life');
   const updateMana = createVessel(refs, 'mana');
+  const flaskSlots = Array.from(hudEl.querySelectorAll('[data-flask]'), (button, index) => {
+    const name = index === 0 ? '血瓶' : '蓝瓶';
+    const resource = index === 0 ? '生命' : '法力';
+    const count = button.querySelector('.hud-flask-count');
+    let charges, blocked, maximum, previousFlask;
+    let hovered = false;
+    function describe() {
+      if (!previousFlask) return;
+      const rect = button.getBoundingClientRect();
+      const lines = blocked ? ['祭血术生效中，技能消耗生命。'] : [
+        `立即恢复 ${flaskRecovery(previousFlask, maximum)} 点${resource}，${resource}已满时不消耗。`,
+        `充能 ${charges} / ${previousFlask.maxCharges}，每次消耗 ${flaskCost(previousFlask)} 点。击杀怪物可回充。`,
+      ];
+      tooltip.showSimple(name, lines, { x: rect.left, y: rect.top - 138, subtitle: `点击或按 [${index + 1}] 使用` });
+    }
+    button.addEventListener('click', () => callbacks.onUseFlask?.(index));
+    button.addEventListener('pointerenter', e => {
+      if (e.pointerType === 'touch') return;
+      hovered = true;
+      describe();
+    });
+    button.addEventListener('pointerleave', () => {
+      if (hovered) tooltip.hide();
+      hovered = false;
+    });
+    return (flask, max, unavailable) => {
+      if (button.hidden !== !flask) button.hidden = !flask;
+      if (!flask || (flask === previousFlask && charges === flask.charges && maximum === max && blocked === unavailable)) return;
+      if (previousFlask === flask && flask.charges < charges && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        button.animate([{ filter: 'brightness(1.9)', transform: 'translateY(-4px)' }, { filter: 'brightness(1)', transform: 'none' }], { duration: 320 });
+      }
+      previousFlask = flask;
+      charges = flask.charges;
+      maximum = max;
+      blocked = unavailable;
+      const uses = Math.floor(charges / flaskCost(flask));
+      count.textContent = blocked ? '—' : '×' + uses;
+      button.classList.toggle('empty', !uses || blocked);
+      button.style.setProperty('--drain', (1 - charges / flask.maxCharges) * 46 + 'px');
+      button.setAttribute('aria-label', name + (blocked ? '，祭血术生效中' : `，剩余 ${uses} 次，快捷键 ${index + 1}`));
+      if (hovered) describe();
+    };
+  });
   let lastEs, lastMaxEs;
   let fpsFrames = 0;
   let fpsLastTime = performance.now();
@@ -186,6 +239,96 @@ export function createHud(rootEl, { callbacks, tooltip, applyIconStyle }) {
   let mapImgLoaded = false;
   mapImg.onload = () => { mapImgLoaded = true; };
   mapImg.src = './art/deck/map.webp';
+
+  // ---- Bottom-Left Transparent Loot Acquisition Feed ----
+  const lootFeedEl = document.createElement('div');
+  lootFeedEl.className = 'poe-loot-feed';
+  lootFeedEl.innerHTML = `
+    <div class="poe-loot-feed-head">✦ 获得记录</div>
+    <div class="poe-loot-feed-list" data-ref="lootFeedList"></div>
+  `;
+  hudEl.appendChild(lootFeedEl);
+  const lootFeedList = lootFeedEl.querySelector('[data-ref="lootFeedList"]');
+  const lootFeedEntries = [];
+  let pinnedLootFeedItem = null;
+
+  lootFeedEl.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+  lootFeedEl.addEventListener('mousedown', (e) => e.stopPropagation());
+  lootFeedEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const row = e.target.closest('.poe-loot-feed-row.is-equip');
+    if (!row) {
+      if (pinnedLootFeedItem) {
+        pinnedLootFeedItem = null;
+        tooltip.hide();
+      }
+      return;
+    }
+    const idx = Number(row.dataset.entryIdx);
+    const entry = lootFeedEntries[idx];
+    if (!entry?.item) return;
+    if (pinnedLootFeedItem === entry.item) {
+      pinnedLootFeedItem = null;
+      tooltip.hide();
+      return;
+    }
+    pinnedLootFeedItem = entry.item;
+    const equipped = lastSnapshot?.equipment?.[entry.item.slot] || null;
+    tooltip.showItem(entry.item, {
+      x: e.clientX,
+      y: e.clientY,
+      equippedItem: equipped,
+      hint: '再次点击或点击空白处关闭详情',
+    });
+  });
+
+  window.addEventListener('mousedown', (e) => {
+    if (pinnedLootFeedItem && !lootFeedEl.contains(e.target)) {
+      pinnedLootFeedItem = null;
+      tooltip.hide();
+    }
+  });
+
+  function pushLootLog(entry) {
+    if (!entry || !entry.name) return;
+    const wasAtBottom = lootFeedList.scrollHeight - lootFeedList.scrollTop - lootFeedList.clientHeight < 18;
+    const last = lootFeedEntries[lootFeedEntries.length - 1];
+    // Merge consecutive gold/currency pickups into one clean counter
+    if (last && (entry.kind === 'gold' || entry.kind === 'currency') && last.kind === entry.kind && last.name === entry.name) {
+      last.amount += (entry.amount || 1);
+      last.el.querySelector('.poe-lf-amt').textContent = `+${last.amount}`;
+      if (wasAtBottom) lootFeedList.scrollTop = lootFeedList.scrollHeight;
+      return;
+    }
+    const row = document.createElement('div');
+    const isEquip = entry.kind === 'item' && Boolean(entry.item);
+    row.className = `poe-loot-feed-row ${isEquip ? 'is-equip' : ''}`;
+    const color = entry.color || '#e5e7eb';
+    const amount = entry.amount && entry.amount > 0 ? `+${entry.amount}` : '';
+    const dot = document.createElement('span');
+    dot.className = 'poe-lf-dot';
+    dot.style.background = color;
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'poe-lf-name';
+    nameSpan.style.color = color;
+    nameSpan.textContent = entry.name;
+    const amtSpan = document.createElement('span');
+    amtSpan.className = 'poe-lf-amt';
+    amtSpan.textContent = amount;
+    row.append(dot, nameSpan, amtSpan);
+    lootFeedList.appendChild(row);
+    const rec = { kind: entry.kind, name: entry.name, amount: entry.amount || 1, item: entry.item || null, el: row };
+    row.dataset.entryIdx = String(lootFeedEntries.length);
+    lootFeedEntries.push(rec);
+    while (lootFeedEntries.length > 60) {
+      const old = lootFeedEntries.shift();
+      old?.el?.remove();
+    }
+    if (lootFeedEntries.length === 60) {
+      lootFeedEntries.forEach((it, i) => { it.el.dataset.entryIdx = String(i); });
+    }
+    if (wasAtBottom) lootFeedList.scrollTop = lootFeedList.scrollHeight;
+  }
 
   // ---- Pooled Ground Loot Labels (Zero GC Churn) ----
   const LOOT_POOL_SIZE = 48;
@@ -412,10 +555,11 @@ export function createHud(rootEl, { callbacks, tooltip, applyIconStyle }) {
   function drawMapCanvas(ctx, w, h, snap, isOverlay) {
     ctx.clearRect(0, 0, w, h);
 
-    if (mapImgLoaded) {
+    const bgImg = snap.minimapImage || (mapImgLoaded ? mapImg : null);
+    if (bgImg) {
       ctx.save();
-      ctx.globalAlpha = isOverlay ? 0.62 : 0.78;
-      ctx.drawImage(mapImg, 0, 0, w, h);
+      ctx.globalAlpha = isOverlay ? 0.68 : 0.84;
+      ctx.drawImage(bgImg, 0, 0, w, h);
       ctx.restore();
     } else {
       ctx.fillStyle = isOverlay ? 'rgba(10,14,22,0.55)' : '#0c1018';
@@ -423,12 +567,13 @@ export function createHud(rootEl, { callbacks, tooltip, applyIconStyle }) {
     }
 
     // Subtle dark tint for marker contrast
-    ctx.fillStyle = isOverlay ? 'rgba(6, 9, 14, 0.38)' : 'rgba(6, 9, 14, 0.45)';
+    ctx.fillStyle = isOverlay ? 'rgba(6, 9, 14, 0.34)' : 'rgba(6, 9, 14, 0.38)';
     ctx.fillRect(0, 0, w, h);
 
-    const worldSize = snap.worldSize || 3840;
-    const toX = (wx) => Math.max(4, Math.min(w - 4, (wx / worldSize) * w));
-    const toY = (wz) => Math.max(4, Math.min(h - 4, (wz / worldSize) * h));
+    const mapW = snap.mapWidth || snap.worldSize || 3840;
+    const mapD = snap.mapDepth || snap.worldSize || 3840;
+    const toX = (wx) => Math.max(4, Math.min(w - 4, (wx / mapW) * w));
+    const toY = (wz) => Math.max(4, Math.min(h - 4, (wz / mapD) * h));
 
     // Shrines (purple diamonds)
     const shrines = snap.minimapShrines || snap.shrines || [];
@@ -524,6 +669,43 @@ export function createHud(rootEl, { callbacks, tooltip, applyIconStyle }) {
     }
   }
 
+  const DNF_BAR_COLORS = [
+    'linear-gradient(180deg, #ff6b6b 0%, #dc2626 52%, #7f1d1d 100%)', // ×1 红 (最后一条)
+    'linear-gradient(180deg, #fb923c 0%, #ea580c 52%, #7c2d12 100%)', // 橙
+    'linear-gradient(180deg, #fde047 0%, #ca8a04 52%, #713f12 100%)', // 黄
+    'linear-gradient(180deg, #4ade80 0%, #16a34a 52%, #14532d 100%)', // 绿
+    'linear-gradient(180deg, #22d3ee 0%, #0891b2 52%, #164e63 100%)', // 青
+    'linear-gradient(180deg, #60a5fa 0%, #2563eb 52%, #1e3a8a 100%)', // 蓝
+    'linear-gradient(180deg, #c084fc 0%, #9333ea 52%, #4c1d95 100%)', // 紫
+  ];
+
+  function updateDnfHpBar(fillEl, trackEl, countEl, hp, maxHp, totalBars) {
+    const safeMax = Math.max(1, maxHp);
+    const safeHp = Math.max(0, Math.min(safeMax, hp));
+    if (totalBars <= 1) {
+      const pct = (safeHp / safeMax) * 100;
+      fillEl.style.width = `${pct.toFixed(1)}%`;
+      fillEl.style.background = DNF_BAR_COLORS[0];
+      if (trackEl) trackEl.style.background = '#080507';
+      if (countEl) countEl.classList.add('poe-hidden');
+      return;
+    }
+    const perBar = safeMax / totalBars;
+    const curBar = safeHp <= 0 ? 0 : Math.min(totalBars, Math.max(1, Math.ceil(safeHp / perBar)));
+    const barRem = safeHp - Math.max(0, curBar - 1) * perBar;
+    const pct = safeHp <= 0 ? 0 : Math.max(0, Math.min(100, (barRem / perBar) * 100));
+    const curColor = DNF_BAR_COLORS[(Math.max(1, curBar) - 1) % DNF_BAR_COLORS.length];
+    const nextColor = curBar > 1 ? DNF_BAR_COLORS[(curBar - 2) % DNF_BAR_COLORS.length] : '#080507';
+
+    fillEl.style.width = `${pct.toFixed(1)}%`;
+    fillEl.style.background = curColor;
+    if (trackEl) trackEl.style.background = nextColor;
+    if (countEl) {
+      countEl.textContent = `×${curBar}`;
+      countEl.classList.remove('poe-hidden');
+    }
+  }
+
   // ---- Per-Frame Update ----
   let mapFrameCounter = 0;
   let lastBuffKey = '';
@@ -547,6 +729,8 @@ export function createHud(rootEl, { callbacks, tooltip, applyIconStyle }) {
     const bloodMagic = Boolean(stats.bloodMagic || stats.keystones?.bm || stats.keystones?.ks_bm);
     updateLife(hp, maxHp, dt);
     updateMana(mp, maxMp, dt, bloodMagic);
+    flaskSlots[0](snap.flasks?.[0], maxHp, false);
+    flaskSlots[1](snap.flasks?.[1], maxMp, bloodMagic);
     const es = Math.max(0, Math.round(p.es ?? 0));
     const maxEs = Math.max(0, Math.round(p.maxEs ?? stats.maxEs ?? 0));
     if (es !== lastEs || maxEs !== lastMaxEs) {
@@ -662,8 +846,7 @@ export function createHud(rootEl, { callbacks, tooltip, applyIconStyle }) {
       refs.bossBar.classList.remove('poe-hidden');
       refs.bossName.textContent = boss.name || '异界首领';
       refs.bossTag.textContent = boss.staggered ? '⚡ 重度晕眩 (+50% 易伤!)' : (boss.subtitle || '传奇首领 · BOSS');
-      const bPct = Math.max(0, Math.min(100, (boss.hp / Math.max(1, boss.maxHp)) * 100));
-      refs.bossHpFill.style.width = `${bPct.toFixed(1)}%`;
+      updateDnfHpBar(refs.bossHpFill, refs.bossHpTrack, refs.bossBarCount, boss.hp, boss.maxHp, 50);
       refs.bossHpLabel.textContent = `${Math.ceil(boss.hp)} / ${Math.ceil(boss.maxHp)}`;
       const sPct = Math.max(0, Math.min(100, ((boss.stagger ?? 0) / Math.max(1, boss.maxStagger ?? 100)) * 100));
       refs.bossStaggerFill.style.width = `${sPct.toFixed(1)}%`;
@@ -687,8 +870,8 @@ export function createHud(rootEl, { callbacks, tooltip, applyIconStyle }) {
       refs.enemyPlate.style.setProperty('--plate-color', color);
       refs.enemyName.textContent = target.name || '怪物';
       refs.enemyHpText.textContent = `${Math.ceil(target.hp)} / ${Math.ceil(target.maxHp)}`;
-      const ePct = Math.max(0, Math.min(100, (target.hp / Math.max(1, target.maxHp)) * 100));
-      refs.enemyHpFill.style.width = `${ePct.toFixed(1)}%`;
+      const eliteBars = target.rarity === 'rare' || target.rarity === 'unique' ? 20 : target.rarity === 'magic' ? 10 : 1;
+      updateDnfHpBar(refs.enemyHpFill, refs.enemyHpTrack, refs.enemyBarCount, target.hp, target.maxHp, eliteBars);
       const esPct = Math.max(0, Math.min(100, ((target.stagger ?? 0) / Math.max(1, target.maxStagger ?? 100)) * 100));
       refs.enemyStaggerFill.style.width = `${esPct.toFixed(1)}%`;
       refs.enemyStaggerFill.classList.toggle('stunned', Boolean(target.staggered));
@@ -785,14 +968,14 @@ export function createHud(rootEl, { callbacks, tooltip, applyIconStyle }) {
       const wantClass = `poe-loot-label ${rarityCls}`;
       if (slot.el.className !== wantClass) slot.el.className = wantClass;
       const txt = l.label || l.name || '战利品';
-      const iconIdx = l.kind === 'item' && l.item ? (l.item.iconIndex ?? 0) : null;
+      const iconIdx = l.kind === 'item' && l.item ? gearInfo(l.item).iconIndex : null;
       const renderKey = `${txt}|${iconIdx ?? ''}`;
       if (slot.renderKey !== renderKey) {
         slot.renderKey = renderKey;
         slot.halfWidth = 0;
         if (iconIdx != null) {
           slot.el.innerHTML = '<span class="poe-loot-icon"></span><span class="poe-loot-txt"></span>';
-          applyIconStyle(slot.el.querySelector('.poe-loot-icon'), 'equip', iconIdx, 18);
+          applyIconStyle(slot.el.querySelector('.poe-loot-icon'), 'equip', iconIdx, 24);
           slot.el.querySelector('.poe-loot-txt').textContent = txt;
         } else {
           slot.el.textContent = txt;
@@ -811,7 +994,7 @@ export function createHud(rootEl, { callbacks, tooltip, applyIconStyle }) {
       const slot = lootPool[i];
       const edge = slot.halfWidth + 3;
       slot.x = Math.max(edge, Math.min(window.innerWidth - edge, Math.round(slot.data.screenX)));
-      const origin = Math.max(3, Math.min(bottom, Math.round(slot.data.screenY) - 22));
+      const origin = Math.max(3, Math.min(bottom, Math.round(slot.data.screenY) + 10));
       let up = origin, down = origin;
       for (let n = 0; n <= i; n++) {
         const prevUp = up, prevDown = down;
@@ -873,6 +1056,7 @@ export function createHud(rootEl, { callbacks, tooltip, applyIconStyle }) {
     update,
     spawnDamageNumber,
     pushToast,
+    pushLootLog,
     destroy() {
       worldLayer.remove();
       hudEl.remove();

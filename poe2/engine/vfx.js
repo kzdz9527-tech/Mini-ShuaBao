@@ -1,5 +1,6 @@
 // PoE 2 ARPG 3D VFX Engine — calibrated for Starglade 3840x3840 world space (~68-unit tall heroes, UNIT_SCALE = 26)
 
+import { createGearModels } from './gearModels.js';
 import { createFrostEffects } from './frostVolley.js';
 
 export function createVfxManager(scene, THREE, { unitScale = 26 } = {}) {
@@ -502,30 +503,21 @@ export function createVfxManager(scene, THREE, { unitScale = 26 } = {}) {
   let beamBaseImg = null;
   let beamBaseReady = false;
 
-  const equipIconTexCache = new Map();
-  const pendingEquipIconMats = [];
-  let equipIconImg = null;
-  let equipIconReady = false;
+  const gearModels = createGearModels(THREE);
 
-  function getEquipIconTexture(iconIndex) {
-    const idx = Math.max(0, Math.min(125, Math.floor(iconIndex || 0)));
-    if (equipIconTexCache.has(idx)) return equipIconTexCache.get(idx);
-    if (!equipIconReady || !equipIconImg || typeof document === 'undefined') return null;
-    const cols = 9;
-    const tile = 64;
-    const col = idx % cols;
-    const row = Math.floor(idx / cols);
-    const c = document.createElement('canvas');
-    c.width = tile;
-    c.height = tile;
-    const ctx = c.getContext('2d');
-    if (!ctx) return null;
-    ctx.drawImage(equipIconImg, col * tile, row * tile, tile, tile, 0, 0, tile, tile);
-    const tex = new THREE.CanvasTexture(c);
-    tex.needsUpdate = true;
-    equipIconTexCache.set(idx, tex);
-    return tex;
+  function groundFalloff() {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gradient.addColorStop(0, '#fff');
+    gradient.addColorStop(0.35, '#ffffffbb');
+    gradient.addColorStop(1, '#ffffff00');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(canvas);
   }
+  const groundMap = groundFalloff();
 
   function buildColoredBeamTexture(colorHex) {
     if (typeof document === 'undefined' || !beamBaseReady || !beamBaseImg) return null;
@@ -620,53 +612,48 @@ export function createVfxManager(scene, THREE, { unitScale = 26 } = {}) {
       pendingBeamMats.length = 0;
     };
     beamBaseImg.src = './art/vfx/loot_beam_orange.png';
-
-    equipIconImg = new Image();
-    equipIconImg.crossOrigin = 'anonymous';
-    equipIconImg.onload = () => {
-      equipIconReady = true;
-      for (const entry of pendingEquipIconMats) {
-        const tex = getEquipIconTexture(entry.iconIndex);
-        if (tex) {
-          entry.mat.map = tex;
-          entry.mat.needsUpdate = true;
-        }
-      }
-      pendingEquipIconMats.length = 0;
-    };
-    equipIconImg.src = './art/deck/equip_icons.png';
-
   }
 
-  function createLootVisual(color = 0xffd25a, beamHeight = 0, itemIconIndex = null) {
+  function createLootVisual(color = 0xffd25a, beamHeight = 0, gear = null) {
     const group = new THREE.Group();
 
     const coreMat = makeBasicMat(color, 0.92, false, false);
     const core = new THREE.Mesh(geoSphere, coreMat);
-    core.scale.setScalar(itemIconIndex != null ? 0.01 : 6);
+    core.scale.setScalar(6);
     core.position.y = 10;
-    core.visible = itemIconIndex == null;
+    core.visible = !gear;
     group.add(core);
 
-    let iconMesh = null;
-    if (itemIconIndex != null) {
-      const iconTex = getEquipIconTexture(itemIconIndex);
-      const iconMat = new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        map: iconTex || null,
-        transparent: true,
-        opacity: 0.98,
-        depthWrite: false,
-        blending: THREE.NormalBlending,
-        side: THREE.DoubleSide,
-      });
-      if (!iconTex) {
-        pendingEquipIconMats.push({ mat: iconMat, iconIndex: itemIconIndex });
-      }
-      iconMesh = new THREE.Mesh(geoPlane, iconMat);
-      iconMesh.scale.set(28, 28, 1);
-      iconMesh.position.y = 16;
-      group.add(iconMesh);
+    let model = null;
+    let baseGlow = null;
+    if (gear) {
+      const index = gear.iconIndex;
+      const baseSize = index <= 6 ? (index === 6 ? 44 : 55) :
+        index >= 17 && index <= 21 ? 32 : index === 23 ? 36 : 46;
+      const size = baseSize * 0.5;
+      const underlay = (color, opacity, width, blending) => {
+        const mat = new THREE.MeshBasicMaterial({
+          map: groundMap, color, transparent: true, depthWrite: false, opacity, blending,
+        });
+        const plane = new THREE.Mesh(geoPlane, mat);
+        plane.rotation.x = -Math.PI / 2;
+        plane.position.y = 2;
+        plane.scale.set(width, width, 1);
+        group.add(plane);
+        return plane;
+      };
+      const shadow = underlay(0x080311, 0.94, size * 1.18, THREE.NormalBlending);
+      shadow.renderOrder = 1;
+      shadow.position.y = 1.5;
+      baseGlow = underlay(color, 0.52, size * 1.72, THREE.AdditiveBlending);
+      baseGlow.renderOrder = 0;
+      const mesh = gearModels.make(index);
+      mesh.scale.setScalar(size);
+      group.add(mesh);
+      const phase = Math.random() * Math.PI * 2;
+      const lean = index <= 6 || index === 22 ? -0.46 : 0;
+      const height = size * mesh.geometry.boundingSphere.radius + 1;
+      model = { mesh, shadow, phase, lean, height };
     }
 
     let beam = null;
@@ -718,10 +705,18 @@ export function createVfxManager(scene, THREE, { unitScale = 26 } = {}) {
         motes.push({ mesh: mote, mat: moteMat, phaseOffset: m * 0.2, swayPhase: m * 1.7 });
       }
 
-      beamMeta = { baseWidth: beamWidth, beamHeight, beamPulse, pulseMat, baseGlow: null, baseGlowMat: null, motes };
+      beamMeta = { baseWidth: beamWidth, beamHeight, beamPulse, pulseMat, baseGlow, baseGlowMat: baseGlow?.material, glowSize: baseGlow?.scale.x, motes };
     }
 
-    return { group, core, iconMesh, halo: null, beam, beamMeta };
+    return {
+      group, core, model, beam, beamMeta,
+      dispose() {
+        scene.remove(group);
+        for (const child of group.children) {
+          if (child !== model?.mesh) child.material.dispose();
+        }
+      },
+    };
   }
 
   function createPortalVisual(x, y, z, color = 0x5be8ff) {
@@ -820,6 +815,92 @@ export function createVfxManager(scene, THREE, { unitScale = 26 } = {}) {
     }
   }
 
+  function spawnLootHomingVfx(startX, startY, startZ, getTarget, color = 0xfbbf24) {
+    const group = new THREE.Group();
+    const coreMat = makeBasicMat(0xffffff, 0.96, true, false);
+    const core = new THREE.Mesh(geoSphere, coreMat);
+    core.scale.setScalar(6.5);
+
+    const haloMat = makeBasicMat(color, 0.62, true, false);
+    const halo = new THREE.Mesh(geoSphere, haloMat);
+    halo.scale.setScalar(14);
+    group.add(core, halo);
+
+    // 7-node flowing ribbon trail that follows the head's path
+    const TRAIL_LEN = 7;
+    const trailNodes = [];
+    const trailPos = [];
+    for (let i = 0; i < TRAIL_LEN; i++) {
+      const ratio = 1 - (i + 1) / (TRAIL_LEN + 1);
+      const tMat = makeBasicMat(i % 2 === 0 ? color : 0xffffff, 0.72 * ratio, true, false);
+      const tMesh = new THREE.Mesh(geoSphere, tMat);
+      tMesh.scale.setScalar(9.5 * ratio);
+      group.add(tMesh);
+      trailNodes.push({ mesh: tMesh, mat: tMat, ratio });
+      trailPos.push({ x: startX, y: startY + 18, z: startZ });
+    }
+
+    let px = startX;
+    let py = startY + 18;
+    let pz = startZ;
+    let vy = 120;
+    let elapsed = 0;
+    let trailAcc = 0;
+
+    let fxRef = null;
+    fxRef = addEffect(group, 2.4, (t, dt) => {
+      elapsed += dt;
+      const target = getTarget();
+      const tx = target.x;
+      const ty = target.y;
+      const tz = target.z;
+      const dx = tx - px;
+      const dy = ty - py;
+      const dz = tz - pz;
+      const dist = Math.hypot(dx, dy, dz);
+
+      if (dist <= 22) {
+        // Arrival burst on hero
+        spawnHitBurst(tx, ty, tz, color, 5, 0.48);
+        if (fxRef) fxRef.age = fxRef.duration;
+        return;
+      }
+
+      // Always faster than hero movement speed, accelerating smoothly as it homes in
+      const speed = 780 + elapsed * 720;
+      const step = Math.min(dist, speed * dt);
+      px += (dx / dist) * step;
+      pz += (dz / dist) * step;
+      vy = Math.max(-260, vy - 540 * dt);
+      py += ((dy / dist) * step) + vy * dt * Math.max(0, 1 - elapsed * 3.5);
+
+      core.position.set(px, py, pz);
+      halo.position.set(px, py, pz);
+      halo.scale.setScalar(13 + Math.sin(elapsed * 24) * 2.5);
+
+      // Shift trail history so the ribbon curves smoothly behind the head
+      trailAcc += dt;
+      if (trailAcc >= 0.014) {
+        trailAcc = 0;
+        for (let i = TRAIL_LEN - 1; i > 0; i--) {
+          trailPos[i].x = trailPos[i - 1].x;
+          trailPos[i].y = trailPos[i - 1].y;
+          trailPos[i].z = trailPos[i - 1].z;
+        }
+        trailPos[0].x = px;
+        trailPos[0].y = py;
+        trailPos[0].z = pz;
+      }
+      for (let i = 0; i < TRAIL_LEN; i++) {
+        trailNodes[i].mesh.position.set(trailPos[i].x, trailPos[i].y, trailPos[i].z);
+      }
+
+      if (Math.random() < 0.55) {
+        spawnParticle(px, py, pz, (Math.random() - 0.5) * 45, 25 + Math.random() * 45, (Math.random() - 0.5) * 45, color, 3.8, 0.24, 60);
+      }
+    });
+  }
+
   function clear() {
     for (const fx of activeEffects) {
       scene.remove(fx.obj);
@@ -846,6 +927,7 @@ export function createVfxManager(scene, THREE, { unitScale = 26 } = {}) {
     spawnArrowRain,
     spawnTelegraph,
     spawnDodgeTrail,
+    spawnLootHomingVfx,
     createAuraRing,
     createLootVisual,
     createPortalVisual,
@@ -857,6 +939,10 @@ export function createVfxManager(scene, THREE, { unitScale = 26 } = {}) {
     dispose() {
       clear();
       frost.dispose();
+      groundMap.dispose();
+      fallbackBeamTex?.dispose();
+      gearModels.dispose();
+      for (const tex of beamTexCache.values()) tex.dispose();
     },
   };
 }

@@ -37,6 +37,8 @@ export function createEnemyManager({ scene, bridge, walkability, vfx, audio, onD
   const shrines = [];
   const enemyProjectiles = [];
   let activeWaystone = null;
+  let activeMapId = 'index';
+  let mapBounds = { minX: 120, maxX: 3720, minZ: 120, maxZ: 3720 };
   let initialRareCount = 0;
   let initialBossCount = 0;
   let portalVisual = null;
@@ -149,10 +151,10 @@ export function createEnemyManager({ scene, bridge, walkability, vfx, audio, onD
       maxHp: stats.maxLife,
       damage: stats.damage,
       armour: stats.armour,
-      moveSpeed: stats.moveSpeed * UNIT_SCALE,
-      attackRange: stats.attackRange * UNIT_SCALE,
-      attackCooldown: stats.attackCooldown,
-      aggroRange: stats.aggroRange * UNIT_SCALE,
+      moveSpeed: stats.moveSpeed * UNIT_SCALE * 1.25,
+      attackRange: stats.attackRange * UNIT_SCALE * 1.08,
+      attackCooldown: Math.max(0.45, stats.attackCooldown * 0.68),
+      aggroRange: stats.aggroRange * UNIT_SCALE * 1.75,
       radius: stats.radius * UNIT_SCALE,
       xpValue: stats.xpValue,
       damageType: stats.damageType,
@@ -167,7 +169,7 @@ export function createEnemyManager({ scene, bridge, walkability, vfx, audio, onD
       staggerTimer: 0,
 
       // Combat timers & status effects
-      attackTimer: Math.random() * 0.5,
+      attackTimer: 0.12,
       attackAnimTimer: 0,
       hurtTimer: 0,
       hitFlashTimer: 0,
@@ -293,18 +295,70 @@ export function createEnemyManager({ scene, bridge, walkability, vfx, audio, onD
   }
 
   /**
-   * Populates the entire Aster Reach 3840x3840 map for a Waystone instance.
+   * Populates the 3840x3840 map for a Waystone instance.
+   * Supports 'index' (classic lanes) and 'index2' (redesigned ring-ambush + 3 bosses + 5 shrines).
    */
-  function populateMap(waystone, arenaData) {
+  function populateMap(waystone, arenaData, mapId = 'index', mapExtra = null) {
     clearAll();
     activeWaystone = waystone;
+    activeMapId = mapId || 'index';
+    const isIndex2 = activeMapId === 'index2';
+    mapBounds = (isIndex2 && mapExtra?.bounds)
+      ? mapExtra.bounds
+      : { minX: 120, maxX: 3720, minZ: 120, maxZ: 3720 };
     escalationStage = 1;
     killsSinceEscalation = 0;
-    continuousSpawnTimer = 2.5;
+    continuousSpawnTimer = isIndex2 ? 1.2 : 2.5;
     let packSeq = 1;
 
-    // 1. Dense spawn points across mid, top, bot, river & jungle for non-stop action!
-    const packZones = [
+    // 1. Spawn points: classic 3-lane ('index') vs dense 55+ node & road packs across Ashwake ('index2')
+    let packZones;
+    if (isIndex2 && mapExtra?.worldNodes) {
+      const wn = mapExtra.worldNodes;
+      const rareKeys = new Set(['watch', 'ridge', 'shrine', 'hall', 'plaza', 'burn', 'pits', 'tomb', 'bluff']);
+      const magicKeys = new Set(['camp', 'quarry', 'scar', 'arch', 'cross', 'ash', 'market', 'ditch', 'camp2', 'fork2', 'tower', 'cut', 'stairs']);
+      const skipKeys = new Set(['landing', 'keep']); // Keep landing safe at start; keep has main Boss
+
+      packZones = [];
+      for (const [key, node] of Object.entries(wn)) {
+        if (skipKeys.has(key)) continue;
+        const force = key.startsWith('vault') || rareKeys.has(key)
+          ? 'rare'
+          : magicKeys.has(key)
+            ? 'magic'
+            : 'normal';
+        packZones.push({ pos: [node.x, node.z], force });
+      }
+
+      // Extra mid-road & bridge packs so the huge 5616x3600 map has dense non-stop combat everywhere
+      const extraPairs = [
+        ['drift', 'camp', 'normal'],
+        ['drift', 'steps', 'normal'],
+        ['oldWell', 'fork', 'magic'],
+        ['fork', 'watch', 'magic'],
+        ['watch', 'glen', 'rare'],
+        ['ridge', 'shrine', 'magic'],
+        ['camp', 'arch', 'normal'],
+        ['camp', 'cross', 'normal'],
+        ['cross', 'market', 'magic'],
+        ['plaza', 'hall', 'rare'],
+        ['plaza', 'yard', 'magic'],
+        ['ditch', 'fork2', 'magic'],
+        ['tomb', 'burn', 'rare'],
+        ['camp2', 'tower', 'magic'],
+        ['pits', 'stairs', 'rare'],
+        ['cut', 'keep', 'rare'],
+      ];
+      for (const [a, b, force] of extraPairs) {
+        if (wn[a] && wn[b]) {
+          packZones.push({
+            pos: [(wn[a].x + wn[b].x) * 0.5, (wn[a].z + wn[b].z) * 0.5],
+            force,
+          });
+        }
+      }
+    } else {
+      packZones = [
       // Mid lane & Tide approach
       { pos: [820, 3020], force: 'normal' },
       { pos: [930, 2910], force: 'normal' },
@@ -361,6 +415,7 @@ export function createEnemyManager({ scene, bridge, walkability, vfx, audio, onD
       { pos: [2360, 2760], force: 'magic' },
       { pos: [2760, 2360], force: 'rare' },
     ];
+    }
 
     // Add all dens from arenaData
     if (arenaData?.dens) {
@@ -384,10 +439,11 @@ export function createEnemyManager({ scene, bridge, walkability, vfx, audio, onD
       spawnPack(zone.pos[0], zone.pos[1], waystone, zone.force, packSeq++);
     }
 
-    // 2. Spawn Map Bosses in arena pits!
+    // 2. Spawn Map Bosses!
     const primaryBossType = waystone?.biome?.bossArchetype || 'wild_crown';
-    const pitEmber = arenaData?.pits?.find((p) => p.id === 'pit_ember')?.pos || [1673.7, 1148.1];
-    const pitTide = arenaData?.pits?.find((p) => p.id === 'pit_tide')?.pos || [2166.3, 2691.9];
+    const wn = mapExtra?.worldNodes;
+    const pitEmber = (isIndex2 && wn?.keep) ? [wn.keep.x, wn.keep.z] : (arenaData?.pits?.find((p) => p.id === 'pit_ember')?.pos || [1673.7, 1148.1]);
+    const pitTide = (isIndex2 && wn?.plaza) ? [wn.plaza.x, wn.plaza.z] : (arenaData?.pits?.find((p) => p.id === 'pit_tide')?.pos || [2166.3, 2691.9]);
 
     spawnMonster({
       archetypeId: primaryBossType,
@@ -399,7 +455,7 @@ export function createEnemyManager({ scene, bridge, walkability, vfx, audio, onD
       packId: 900,
     });
 
-    if ((waystone?.bossCount || 1) >= 2) {
+    if (isIndex2 || (waystone?.bossCount || 1) >= 2) {
       spawnMonster({
         archetypeId: primaryBossType === 'wild_crown' ? 'rogue_exile' : 'wild_crown',
         x: pitTide[0],
@@ -414,15 +470,34 @@ export function createEnemyManager({ scene, bridge, walkability, vfx, audio, onD
       spawnPack(pitTide[0], pitTide[1], waystone, 'rare', 902);
     }
 
+    if (isIndex2) {
+      const boss3Pos = wn?.watch ? [wn.watch.x, wn.watch.z] : [2560, 1320];
+      spawnMonster({
+        archetypeId: 'wild_crown',
+        x: boss3Pos[0],
+        z: boss3Pos[1],
+        rarity: 'unique',
+        rareModIds: rollRareModifiers(2),
+        waystone,
+        packId: 903,
+      });
+    }
+
     // 3. Spawn Corrupted Shrines (Arcana Pylons/Relays)
-    const shrineSpots = [
+    const shrineSpots = (isIndex2 && wn) ? [
+      [wn.drift.x, wn.drift.z, 'emberCore'],
+      [wn.oldWell.x, wn.oldWell.z, 'emberRelay'],
+      [wn.shrine.x, wn.shrine.z, 'tideRelay'],
+      [wn.camp2.x, wn.camp2.z, 'emberPylon'],
+      [wn.pits.x, wn.pits.z, 'tidePylon'],
+    ] : [
       [1420, 2296, 'emberRelay'],
       [2419, 1544, 'emberPylon'],
       [769, 1254, 'tideRelay'],
       [3070, 2585, 'emberPylon'],
       [1742, 3157, 'tidePylon'],
     ];
-    const shrineCount = Math.min(shrineSpots.length, Math.max(2, waystone?.shrineCount || 2));
+    const shrineCount = isIndex2 ? shrineSpots.length : Math.min(shrineSpots.length, Math.max(2, waystone?.shrineCount || 2));
     for (let i = 0; i < shrineCount; i++) {
       const [sx, sz, kind] = shrineSpots[i];
       spawnShrine(sx, sz, kind);
@@ -763,17 +838,19 @@ export function createEnemyManager({ scene, bridge, walkability, vfx, audio, onD
     if (player && !player.dead && activeWaystone) {
       continuousSpawnTimer -= dt;
       if (continuousSpawnTimer <= 0) {
-        const interval = Math.max(2.2, 3.6 - (escalationStage - 1) * 0.25);
+        const baseInt = activeMapId === 'index2' ? 2.5 : 3.6;
+        const interval = Math.max(1.6, baseInt - (escalationStage - 1) * 0.25);
         continuousSpawnTimer = interval;
         let aliveCount = 0;
         for (let i = 0; i < monsters.length; i++) {
           if (!monsters[i].dead) aliveCount++;
         }
-        if (aliveCount < 160) {
+        const maxAlive = activeMapId === 'index2' ? 240 : 160;
+        if (aliveCount < maxAlive) {
           const ang = Math.random() * Math.PI * 2;
           const dist = 360 + Math.random() * 220;
-          const sx = Math.max(120, Math.min(3720, player.x + Math.cos(ang) * dist));
-          const sz = Math.max(120, Math.min(3720, player.z + Math.sin(ang) * dist));
+          const sx = Math.max(mapBounds.minX, Math.min(mapBounds.maxX, player.x + Math.cos(ang) * dist));
+          const sz = Math.max(mapBounds.minZ, Math.min(mapBounds.maxZ, player.z + Math.sin(ang) * dist));
           const roll = Math.random();
           const forced = roll < 0.28 ? 'rare' : roll < 0.65 ? 'magic' : 'normal';
           spawnPack(sx, sz, activeWaystone, forced, 6000 + Math.floor(Math.random() * 1000));
@@ -901,9 +978,17 @@ export function createEnemyManager({ scene, bridge, walkability, vfx, audio, onD
         m.stagger = Math.max(0, m.stagger - m.maxStagger * 0.045 * dt);
       }
 
-      // Aggro acquisition
+      // Aggro acquisition + pack-alert chain
       if (!m.aggroed && dPlayer <= m.aggroRange && !player.dead) {
         m.aggroed = true;
+        for (let j = 0; j < monsters.length; j++) {
+          const mate = monsters[j];
+          if (mate !== m && !mate.dead && !mate.aggroed) {
+            if ((m.packId && mate.packId === m.packId) || dist2D(m.x, m.z, mate.x, mate.z) <= 440) {
+              mate.aggroed = true;
+            }
+          }
+        }
       }
 
       // Choose target (closest ally construct if nearer, otherwise player)
@@ -1011,7 +1096,9 @@ export function createEnemyManager({ scene, bridge, walkability, vfx, audio, onD
           const d = Math.hypot(dx, dz) || 1;
           m.facing = Math.atan2(dz, dx);
 
-          if (d > m.attackRange * 0.9) {
+          if (m.attackTimer > 0) m.attackTimer -= dt * chillMult;
+
+          if (d > m.attackRange * 0.92) {
             const spd = m.moveSpeed * chillMult;
             const stepX = (dx / d) * spd * dt;
             const stepZ = (dz / d) * spd * dt;
@@ -1041,7 +1128,6 @@ export function createEnemyManager({ scene, bridge, walkability, vfx, audio, onD
             moving = true;
           } else {
             // Attack!
-            m.attackTimer -= dt * chillMult;
             if (m.attackTimer <= 0) {
               m.attackTimer = m.attackCooldown;
               m.attackAnimTimer = 0.38;

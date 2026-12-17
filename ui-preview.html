@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>5 套暗黑风格 UI 方案对比预览</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #0b0e14;
+      color: #e5e9f0;
+      font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 24px;
+      background: rgba(11, 14, 20, 0.9);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    .title-wrap h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: #f8fafc;
+    }
+    .title-wrap p {
+      margin: 3px 0 0;
+      font-size: 12px;
+      color: #94a3b8;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn {
+      padding: 7px 13px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: #141923;
+      color: #cbd5e1;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .btn:hover { border-color: #94a3b8; color: #fff; }
+    .btn.active {
+      background: #1e293b;
+      border-color: #60a5fa;
+      color: #f8fafc;
+    }
+
+    main {
+      max-width: 1760px;
+      margin: 0 auto;
+      padding: 20px 24px 48px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+    main.cols-1 {
+      grid-template-columns: 1fr;
+      max-width: 1380px;
+    }
+    @media (max-width: 1080px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: #11151e;
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: border-color 0.18s, transform 0.18s;
+    }
+    .card:hover { border-color: rgba(148, 163, 184, 0.48); }
+    .card.hidden { display: none; }
+
+    .card-head {
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #151a26;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .card-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .badge {
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(96, 165, 250, 0.16);
+      color: #93c5fd;
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      white-space: nowrap;
+    }
+    .badge.orig {
+      background: rgba(248, 113, 113, 0.16);
+      color: #fca5a5;
+      border-color: rgba(248, 113, 113, 0.35);
+    }
+    .card-title h2 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: #f1f5f9;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .swatches {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .swatch {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+    }
+
+    .img-wrap {
+      position: relative;
+      background: #07090d;
+      cursor: zoom-in;
+      overflow: hidden;
+    }
+    .img-wrap img {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      transition: transform 0.25s ease;
+    }
+    .img-wrap:hover img { transform: scale(1.015); }
+    .zoom-hint {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      background: rgba(8, 11, 17, 0.78);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      opacity: 0;
+      transition: opacity 0.18s;
+      pointer-events: none;
+    }
+    .img-wrap:hover .zoom-hint { opacity: 1; }
+
+    .card-foot {
+      padding: 11px 16px 13px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: #9aa7bc;
+    }
+    .card-foot strong { color: #dbe4f3; }
+
+    /* Fullscreen Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(4, 6, 10, 0.94);
+      backdrop-filter: blur(8px);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .lightbox.open { display: flex; }
+    .lb-bar {
+      width: min(1500px, 100%);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      gap: 12px;
+    }
+    .lb-caption {
+      font-size: 15px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .lb-actions { display: flex; gap: 8px; }
+    .lb-img {
+      max-width: min(1560px, 96vw);
+      max-height: calc(100vh - 110px);
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85);
+      object-fit: contain;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-wrap">
+      <h1>暗黑风格 UI 配色方案对比（5 套）</h1>
+      <p>点击任意图片可全屏放大查看 · 支持键盘 ← / → 切换 · Esc 退出放大</p>
+    </div>
+    <div class="toolbar">
+      <button type="button" class="btn active" id="btnCols2">双列对比</button>
+      <button type="button" class="btn" id="btnCols1">单列大图</button>
+      <button type="button" class="btn active" id="btnToggleOrig">显示当前原图对照</button>
+    </div>
+  </header>
+
+  <main id="gallery"></main>
+
+  <div class="lightbox" id="lightbox">
+    <div class="lb-bar">
+      <div class="lb-caption" id="lbCaption"></div>
+      <div class="lb-actions">
+        <button type="button" class="btn" id="lbPrev">← 上一张</button>
+        <button type="button" class="btn" id="lbNext">下一张 →</button>
+        <button type="button" class="btn" id="lbClose">✕ 关闭 (Esc)</button>
+      </div>
+    </div>
+    <img class="lb-img" id="lbImg" src="" alt="" />
+  </div>
+
+  <script>
+    const ITEMS = [
+      {
+        id: 'opt1',
+        badge: '方案 1',
+        title: '暗黑哥特锻铁风（Diablo IV / PoE 2）',
+        ref: '暗黑破坏神 4 / 流放之路 2',
+        desc: '黑曜石石材 + 锻铁冷银雕花 + 克制暗血晶点缀；最正统硬核暗黑刷宝氛围，6 档装备品质在深黑格子里辨识度极高。',
+        colors: ['#0b0e14', '#1d222d', '#7c8ba6', '#b8c4d8', '#7f1622'],
+        src: './art/ui-preview/opt1.jpg',
+      },
+      {
+        id: 'opt2',
+        badge: '方案 2',
+        title: '苍穹星蓝晶辉风（参考图 1 王者荣耀）',
+        ref: '王者荣耀星蓝透明玻璃',
+        desc: '深邃星蓝透明玻璃 + 青蓝晶光页签边缘光晕 + 淡金星丝流纹；与当前星穹冷蓝战场、冰系射手最融为一体，现代精致感强。',
+        colors: ['#08142b', '#12274d', '#38bdf8', '#60a5fa', '#e2d4b7'],
+        src: './art/ui-preview/opt2.jpg',
+      },
+      {
+        id: 'opt3',
+        badge: '方案 3',
+        title: '终末地暗灰磨砂工业风（参考图 2 终末地）',
+        ref: '明日方舟：终末地',
+        desc: '哑光石墨暗灰底板 + 极细暗金等高线 + 磨砂白银玻璃实体按键；现代工业高级感拉满，极简利落、视觉最清爽不杂乱。',
+        colors: ['#0f1115', '#181b21', '#d4af5a', '#e2e8f0', '#94a3b8'],
+        src: './art/ui-preview/opt3.jpg',
+      },
+      {
+        id: 'opt4',
+        badge: '方案 4',
+        title: '黑曜蚀金轻奢暗黑风（PoE 2 / 艾尔登）',
+        ref: '流放之路 2 / 艾尔登法环',
+        desc: '哑光黑曜玄武岩半透明玻璃 + 低饱和古铜蚀金细框；去掉刺眼亮红亮黄，保留沉稳克制的暗金史诗质感。',
+        colors: ['#0a0b0f', '#14161e', '#7d6847', '#bfa87e', '#e5dfd3'],
+        src: './art/ui-preview/opt4.jpg',
+      },
+      {
+        id: 'opt5',
+        badge: '方案 5',
+        title: '虚空晶紫幻境风（暗黑紫曜玻璃）',
+        ref: '暗黑虚空 + 图 1 晶辉玻璃',
+        desc: '暗夜紫曜透明玻璃 + 烟熏钛金细框 + 紫青棱光；与地面紫/蓝/粉光柱高度呼应，神秘异界刷宝氛围强。',
+        colors: ['#090814', '#151128', '#4b4569', '#818cf8', '#a78bfa'],
+        src: './art/ui-preview/opt5.jpg',
+      },
+      {
+        id: 'current',
+        badge: '当前原图',
+        isOrig: true,
+        title: '当前界面（红金宫廷风 · 用于对照）',
+        ref: '当前线上效果',
+        desc: '当前亮红幕布 + 亮黄金色边框风格，供与上方 5 套暗黑方案对比。',
+        colors: ['#150e12', '#81251d', '#c99452', '#ffc36a', '#ffe1a3'],
+        src: './art/ui-preview/current.jpg',
+      },
+    ];
+
+    const gallery = document.getElementById('gallery');
+    const lightbox = document.getElementById('lightbox');
+    const lbImg = document.getElementById('lbImg');
+    const lbCaption = document.getElementById('lbCaption');
+    let showOrig = true;
+    let activeIdx = 0;
+
+    function getVisibleItems() {
+      return showOrig ? ITEMS : ITEMS.filter((it) => !it.isOrig);
+    }
+
+    function render() {
+      gallery.innerHTML = ITEMS.map((it, idx) => `
+        <article class="card ${it.isOrig && !showOrig ? 'hidden' : ''}" data-idx="${idx}">
+          <div class="card-head">
+            <div class="card-title">
+              <span class="badge ${it.isOrig ? 'orig' : ''}">${it.badge}</span>
+              <h2>${it.title}</h2>
+            </div>
+            <div class="swatches">
+              ${it.colors.map((c) => `<span class="swatch" style="background:${c}" title="${c}"></span>`).join('')}
+            </div>
+          </div>
+          <div class="img-wrap" data-open="${idx}">
+            <img src="${it.src}" alt="${it.title}" loading="eager" />
+            <span class="zoom-hint">点击放大查看</span>
+          </div>
+          <div class="card-foot">
+            <strong>参考：${it.ref}</strong> · ${it.desc}
+          </div>
+        </article>
+      `).join('');
+    }
+
+    function openLightbox(globalIdx) {
+      const vis = getVisibleItems();
+      const target = ITEMS[globalIdx];
+      activeIdx = Math.max(0, vis.indexOf(target));
+      updateLightbox();
+      lightbox.classList.add('open');
+    }
+
+    function updateLightbox() {
+      const vis = getVisibleItems();
+      const it = vis[activeIdx] || vis[0];
+      if (!it) return;
+      lbImg.src = it.src;
+      lbImg.alt = it.title;
+      lbCaption.textContent = `[${it.badge}] ${it.title}  (${activeIdx + 1} / ${vis.length})`;
+    }
+
+    function closeLightbox() {
+      lightbox.classList.remove('open');
+    }
+
+    gallery.addEventListener('click', (e) => {
+      const wrap = e.target.closest('[data-open]');
+      if (wrap) openLightbox(Number(wrap.dataset.open));
+    });
+
+    document.getElementById('btnCols2').addEventListener('click', (e) => {
+      gallery.classList.remove('cols-1');
+      e.target.classList.add('active');
+      document.getElementById('btnCols1').classList.remove('active');
+    });
+    document.getElementById('btnCols1').addEventListener('click', (e) => {
+      gallery.classList.add('cols-1');
+      e.target.classList.add('active');
+      document.getElementById('btnCols2').classList.remove('active');
+    });
+    document.getElementById('btnToggleOrig').addEventListener('click', (e) => {
+      showOrig = !showOrig;
+      e.target.classList.toggle('active', showOrig);
+      render();
+    });
+
+    document.getElementById('lbPrev').addEventListener('click', () => {
+      const vis = getVisibleItems();
+      activeIdx = (activeIdx - 1 + vis.length) % vis.length;
+      updateLightbox();
+    });
+    document.getElementById('lbNext').addEventListener('click', () => {
+      const vis = getVisibleItems();
+      activeIdx = (activeIdx + 1) % vis.length;
+      updateLightbox();
+    });
+    document.getElementById('lbClose').addEventListener('click', closeLightbox);
+    lightbox.addEventListener('click', (e) => {
+      if (e.target === lightbox) closeLightbox();
+    });
+    window.addEventListener('keydown', (e) => {
+      if (!lightbox.classList.contains('open')) return;
+      if (e.key === 'Escape') closeLightbox();
+      else if (e.key === 'ArrowLeft') document.getElementById('lbPrev').click();
+      else if (e.key === 'ArrowRight') document.getElementById('lbNext').click();
+    });
+
+    render();
+  </script>
+</body>
+</html>

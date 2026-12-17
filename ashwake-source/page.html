@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>烬潮海岸 · Ashwake Coast</title>
+<style>
+html,body{width:100%;height:100%;background-color:#0f2636}
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:radial-gradient(ellipse at 50% 44%,#264957,#102834 68%,#060f19);font:14px "Microsoft YaHei",sans-serif;color:#f8e7bc;user-select:none}
+canvas,#mist,#pins,#load{position:fixed;inset:0;width:100%;height:100%}canvas{touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+#mist,#pins{pointer-events:none}#mist{background:linear-gradient(#03131fd4,transparent 12%,transparent 86%,#04131fdb),radial-gradient(ellipse,transparent 60%,#00111f55)}
+header,section,nav,footer,aside{position:fixed;display:flex;align-items:center}
+header{left:2.3vw;top:2.4vh;gap:14px;filter:drop-shadow(0 3px 4px #00111e)}
+h1{font:700 clamp(21px,1.96vw,34px) SimSun,serif;letter-spacing:.19em;margin:0 0 4px;color:#fff1cf}
+small{font:600 10px Georgia;letter-spacing:.31em;color:#e3bb76}
+header svg{width:50px}section{right:2.3vw;top:2.6vh;gap:9px}
+button{display:flex;align-items:center;justify-content:center;gap:8px;color:#eed39a;background:#091d29ee;border:1px solid #987947;cursor:pointer;height:40px;min-width:40px;padding:0 10px;font:inherit;transition:.2s;box-shadow:inset 0 0 0 3px #071722,0 2px 7px #0005;border-radius:5px}
+button svg{width:20px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linejoin:round;stroke-linecap:round}
+button:hover,button[aria-pressed=true]{background:#1e4650;color:#fff1bf;border-color:#f2cf81}
+nav{bottom:2.6vh;left:50%;transform:translateX(-50%);background:linear-gradient(#192f3a,#071723);border:1px solid #cca563;padding:4px;box-shadow:0 5px 14px #0009;white-space:nowrap;border-radius:5px}
+nav:before,nav:after{content:"";position:absolute;width:9px;height:9px;transform:rotate(45deg);border:1px solid #e4bf79;background:#102631;left:-6px}nav:after{left:auto;right:-6px}
+nav button{background:none;border:none;border-radius:0;padding:0 clamp(10px,1.4vw,26px);height:45px;color:#dacbab;box-shadow:none;letter-spacing:.07em}
+nav button+button{border-left:1px solid #806d4755}
+nav button[aria-pressed=true]{box-shadow:inset 0 -2px #ffda88;background:linear-gradient(#31434a55,#96703655)}
+nav svg{color:var(--tone,#ffda8f)}
+aside{right:2.3vw;bottom:2.7vh;gap:6px}aside button{font:23px Georgia}
+footer{left:2.3vw;bottom:3.2vh;font-size:12px;color:#c2d1cd;line-height:1.9;text-shadow:0 1px 3px black;display:block;letter-spacing:.08em}
+#load{display:grid;place-content:center;letter-spacing:.2em;background:#091d29;z-index:10}#load[hidden],[hidden]{display:none}
+#pins button{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;border-color:var(--tone);height:28px;min-width:28px;padding:0 7px;font-size:12px;white-space:nowrap;box-shadow:0 2px 6px #0009;color:var(--tone)}
+#pins button.loot{padding:0;background:#382915;transform:translate(-50%,-50%) rotate(45deg);height:17px;min-width:17px;border-radius:2px}
+#pins button.loot:after{content:"";background:#ffd670;width:7px;height:7px}
+#pins button:hover{color:white;z-index:3}
+@media(max-width:1150px){footer{display:none}nav button{padding:0 9px;font-size:13px}}
+@media(max-width:880px){nav{bottom:12px}aside{bottom:82px;flex-direction:column}header svg{width:32px}header{gap:6px}button{min-width:35px;height:35px;padding:0 7px}nav button{height:38px;padding:0 8px}nav svg{display:none}small{font-size:8px}section{gap:4px}}
+@media(max-width:540px){nav{width:94vw;overflow-x:auto}nav button{flex:1;padding:0 5px;font-size:12px}header svg,section span{display:none}header{left:4vw}section{right:4vw}h1{font-size:19px}#pins button{font-size:10px;padding:0 4px;height:22px}}
+</style></head><body>
+<canvas id="view" tabindex="0" aria-label="烬潮海岸三维沙盘，WASD 或方向键移动，Q E 降低或抬高镜头，R 回正"></canvas><div id="mist"></div><div id="pins" hidden></div>
+<header><svg viewBox="0 0 60 64" fill="none" stroke="#efc27d" stroke-width="2"><path d="M30 2 55 30 30 61 5 30Z M1 38 30 9 59 38 M14 43 30 54 46 43"/><path fill="#f8d998" stroke="none" d="M30 10Q37 25 30 31L47 29 30 49 13 29 25 31Q21 20 30 10"/><path fill="#a64b29" stroke="none" d="M21 33 30 43 39 33 30 36Z"/></svg>
+<div><h1>烬潮海岸</h1><small>ASHWAKE COAST</small></div></header>
+<section>
+<button id="overlay" title="探索图层 (M)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 5 9 2 15 5 22 2V19L15 22 9 19 2 22Z M9 2V19 M15 5V22"/></svg><span>探索图层</span></button>
+<button id="light" title="切换昼夜 (N)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 3 9 9 0 1 0 20 15Z M17 3V9 M14 6H20"/></svg></button>
+<button id="full" title="全屏"><svg viewBox="0 0 24 24"><path d="M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15"/></svg></button>
+</section>
+<nav aria-label="地点"></nav>
+<aside><button id="minus" title="缩小">−</button><button id="plus" title="放大">+</button></aside>
+<footer>WASD / 方向键移动 · Q E 升降<br>左键拖动 · 右键旋转 · 滚轮缩放</footer>
+<div id="load">正在铺展海岸沙盘…</div>
+<script>BUNDLE_HERE</script></body></html>

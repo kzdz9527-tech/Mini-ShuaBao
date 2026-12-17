@@ -303,6 +303,7 @@ export function computeCharacterStats(state = {}) {
 
     keystones,
     uniqueEffects,
+    hasGmOneShot: Boolean(uniqueEffects.gm_oneshot),
     estimatedDps: 0,
   };
 
@@ -332,16 +333,12 @@ export function createInitialCharacterState(classId = 'vesk') {
   const starterWeaponMythicId = STARTER_MYTHIC_WEAPON_BY_CLASS[cls.id] || 'myth_thunder_god_blade';
 
   const starterWeapon = generateItem({ ilvl: 85, mythicId: starterWeaponMythicId });
-  const starterOffhand = generateItem({ ilvl: 85, mythicId: 'myth_star_quiver' });
   const starterHelmet = generateItem({ ilvl: 85, mythicId: 'myth_storm_eye_helm' });
-  const starterShoulder = generateItem({ ilvl: 85, mythicId: 'myth_sky_pauldrons' });
   const starterBody = generateItem({ ilvl: 85, mythicId: 'myth_tempest_warplate' });
   const starterGloves = generateItem({ ilvl: 85, mythicId: 'myth_shadow_grips' });
   const starterBelt = generateItem({ ilvl: 85, mythicId: 'myth_starfall_belt' });
-  const starterPants = generateItem({ ilvl: 85, mythicId: 'myth_celestial_greaves_legs' });
   const starterBoots = generateItem({ ilvl: 85, mythicId: 'myth_flash_step_greaves' });
   const starterRing = generateItem({ ilvl: 85, mythicId: 'myth_overload_band' });
-  const starterRing2 = generateItem({ ilvl: 85, mythicId: 'myth_twin_star_ring2' });
   const starterAmulet = generateItem({ ilvl: 85, mythicId: 'myth_astral_core_amulet' });
 
   // 6 skill slots: LMB, RMB, Q, W, E, R
@@ -365,22 +362,24 @@ export function createInitialCharacterState(classId = 'vesk') {
     allocatedPassives: [cls.passiveStartNodeId],
     equipment: {
       weapon: starterWeapon,
-      offhand: starterOffhand,
       helmet: starterHelmet,
-      shoulder: starterShoulder,
       body: starterBody,
       gloves: starterGloves,
       belt: starterBelt,
-      pants: starterPants,
       boots: starterBoots,
       ring: starterRing,
-      ring2: starterRing2,
       amulet: starterAmulet,
     },
     inventory: [
       generateItem({ ilvl: 3, slot: 'ring', rarity: 'normal' }),
       generateItem({ ilvl: 3, slot: 'amulet', rarity: 'magic' }),
     ],
+    stash: {
+      activeTab: 0,
+      tabs: [
+        { id: 'stash_1', name: '仓库 1', color: '#c8a25a', items: [] },
+      ],
+    },
     currencies: {
       transmute: 4,
       augment: 3,

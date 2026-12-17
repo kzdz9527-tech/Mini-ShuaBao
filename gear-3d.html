@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>星穹军械库 · 装备鉴赏</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#ffefc7;background:radial-gradient(ellipse at 32% 36%,#2c2332,#110f18 54%,#08070c);font:15px/1.5 "Microsoft YaHei",sans-serif}
+main{width:min(1240px,96%);min-height:100svh;margin:auto;display:grid;grid-template-columns:1fr minmax(350px,38%);gap:3vw;align-items:center;padding:32px 1vw}
+h1,h2{font-family:STSong,SimSun,serif;letter-spacing:.1em;margin:0}
+h1{font-size:clamp(28px,3vw,42px)}
+h2{font-size:clamp(24px,2.4vw,36px);margin:7px 0}
+p{margin:6px 0;color:#c1b09c}
+aside{padding:clamp(16px,2vw,32px);border:1px solid #735335;border-radius:4px;background:linear-gradient(155deg,#362629aa,#110d13 54%);box-shadow:inset 0 0 0 5px #140f15,inset 0 0 0 6px #b3865133,0 16px 70px #0005}
+header,footer{display:flex;justify-content:space-between;align-items:center;gap:12px}
+header span,#spec{color:#eabb73;font:bold 15px Georgia,serif;letter-spacing:.1em}
+section{text-align:center;min-width:0}
+#stage{height:clamp(380px,65svh,740px);position:relative;cursor:grab;touch-action:none;isolation:isolate}
+#stage:active{cursor:grabbing}
+#stage:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse closest-side,#daa66222,#b6918108 72%,transparent)}
+canvas{display:block;width:100%;height:100%}
+button,a{color:inherit;font:inherit;cursor:pointer;touch-action:manipulation}
+button{border:1px solid #71523a;border-radius:4px;background:#1f1820;padding:7px 12px}
+button:hover,a:hover{color:white;border-color:#ffc468}
+#rack{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;margin:24px 0}
+#rack button{aspect-ratio: .77;padding:0;position:relative;background:radial-gradient(ellipse at center,#423344,#17121c 75%);box-shadow:inset 0 0 9px #0009}
+#rack img{position:absolute;inset:9%;height:82%;width:82%;object-fit:contain;filter:drop-shadow(0 3px 2px #000b);pointer-events:none}
+#rack [aria-pressed=true]{border-color:#ffe6a3;background:radial-gradient(#9b4926,#441812);box-shadow:0 0 13px #fa962c5c,inset 0 0 0 2px #b78138}
+a{text-decoration:none;color:#ddb685}
+footer{padding-top:16px;border-top:1px solid #78583a77}
+@media(max-width:780px){main{grid-template-columns:1fr;gap:24px;padding-top:8px}#stage{height:44svh}aside{width:min(100%,480px);margin:auto}#rack{margin:14px 0}#rack button{aspect-ratio:1}}
+</style>
+</head>
+<body>
+<main>
+<section>
+  <div id="stage" aria-label="拖动旋转装备，滚轮缩放"></div>
+  <div id="spec"></div>
+  <h2 id="name"></h2>
+  <p>拖动旋转 · 滚轮缩放 · ← → 切换装备</p>
+</section>
+<aside>
+  <header><h1>星穹军械库</h1><span id="counter"></span></header>
+  <div id="rack"></div>
+  <footer><button id="rotate">暂停旋转</button><button id="reset">正面</button><a href="./">进入游戏 →</a></footer>
+</aside>
+</main>
+<script type="module">
+import { THREE as T } from './poe2/assetBridge.js';
+import { createGearModels } from './poe2/engine/gearModels.js';
+import { gearInfo, gearUrl } from './poe2/data/gear.js';
+import { BASE_ITEMS, SLOT_LABELS, EQUIPMENT_SLOTS } from './poe2/data/items.js';
+
+const stage = document.querySelector('#stage'), rack = document.querySelector('#rack');
+const scene = new T.Scene(), camera = new T.PerspectiveCamera(31,1,.05,30);
+const renderer = new T.WebGLRenderer({ alpha:true, antialias:true });
+renderer.setPixelRatio(Math.min(2,devicePixelRatio));
+renderer.outputColorSpace = T.SRGBColorSpace;
+stage.append(renderer.domElement);
+const models = createGearModels(T);
+const items = [];
+for(const item of BASE_ITEMS){
+  if(EQUIPMENT_SLOTS.includes(item.slot)) items[gearInfo(item).iconIndex] ??= item;
+}
+const light = (color,power,x,y,z) => {
+  const sun = new T.DirectionalLight(color,power);
+  sun.position.set(x,y,z);
+  scene.add(sun);
+};
+light(0xffdfbb,2.34,-3,5,4);
+light(0x99daff,2.7,3,2,-3);
+light(0xff9148,1.3,-4,-1,-2);
+scene.add(new T.HemisphereLight(0xfff3fc,0xb496ab,1.08));
+const pedestal = new T.Group();
+pedestal.scale.set(.84,1,.84);
+scene.add(pedestal);
+for (const [radius,height,y,color] of [[.7,.065,-.735,0x211c29],[.686,.025,-.69,0xb97e36],
+  [.65,.045,-.66,0x514254],[.633,.022,-.63,0xe5b152],[.62,.02,-.614,0x211927]]) {
+  const part = new T.Mesh(new T.CylinderGeometry(radius,radius+.014,height,48),
+    new T.MeshPhongMaterial({color,shininess:30}));
+  part.position.y=y;
+  pedestal.add(part);
+}
+for (const radius of [.37,.44,.58]) {
+  const ring = new T.Mesh(new T.TorusGeometry(radius,.004,5,60),new T.MeshBasicMaterial({color:0xb7894a}));
+  ring.rotation.x=Math.PI/2;
+  ring.position.y=-.599;
+  pedestal.add(ring);
+}
+const tick = new T.OctahedronGeometry(.022);
+const gilt = new T.MeshBasicMaterial({color:0xf9cd7e});
+for(let i=0;i<32;i++){
+  const a=i*Math.PI/16, mark=new T.Mesh(tick,gilt);
+  mark.position.set(.51*Math.sin(a),-.596,.51*Math.cos(a));
+  mark.rotation.y=a;
+  mark.scale.z=i%4?1:3.3;
+  pedestal.add(mark);
+}
+let current, index=0, angle=-.3, pitch=0, zoom=1, spinning=true, drag;
+function resize(){
+  camera.aspect = stage.clientWidth / stage.clientHeight;
+  camera.position.set(0,.34,3.04/Math.min(1,camera.aspect*1.08));
+  camera.lookAt(0,-.18,0);
+  camera.zoom=zoom;
+  camera.updateProjectionMatrix();
+  renderer.setSize(stage.clientWidth,stage.clientHeight,false);
+}
+new ResizeObserver(resize).observe(stage);
+function play(value){
+  spinning=value;
+  document.querySelector('#rotate').textContent=value?'暂停旋转':'自动旋转';
+}
+function select(i){
+  if(current) scene.remove(current);
+  index=(i+items.length)%items.length;
+  const item=items[index], {gridW,gridH}=gearInfo(item);
+  current=models.make(index);
+  scene.add(current);
+  pitch=0; angle=-.52; zoom=1;
+  resize();
+  document.querySelector('#spec').textContent=SLOT_LABELS[item.slot]+'  ·  '+gridW+' × '+gridH+' 格';
+  document.querySelector('#name').textContent=item.name;
+  document.querySelector('#counter').textContent=String(index+1).padStart(2,'0')+' / '+items.length;
+  [...rack.children].forEach((el,j)=>el.setAttribute('aria-pressed',j===index));
+}
+items.forEach((item,i)=>{
+  const button=document.createElement('button'), img=new Image();
+  button.title=img.alt=item.name;
+  img.src=gearUrl(i);
+  button.append(img);
+  button.onclick=()=>select(i);
+  rack.append(button);
+});
+document.querySelector('#rotate').onclick=()=>play(!spinning);
+document.querySelector('#reset').onclick=()=>{play(false); angle=pitch=0; zoom=1; resize()};
+stage.onpointerdown=e=>{
+  stage.setPointerCapture(e.pointerId);
+  play(false);
+  drag={x:e.clientX,y:e.clientY,angle,pitch};
+};
+stage.onpointermove=e=>{
+  if (!drag) return;
+  angle=drag.angle+(e.clientX-drag.x)*.012;
+  pitch=drag.pitch+(e.clientY-drag.y)*.012;
+};
+stage.onlostpointercapture=()=>drag=null;
+stage.onwheel=e=>{
+  e.preventDefault();
+  zoom=Math.max(.7,Math.min(2.4,zoom*Math.exp(-e.deltaY*.001)));
+  resize();
+};
+window.onkeydown=e=>{
+  if(e.key==='ArrowLeft')select(index-1);
+  if(e.key==='ArrowRight')select(index+1);
+};
+select(0);
+let last=performance.now();
+function draw(t){
+  if(spinning) angle+=Math.min(.1,(t-last)*.001)*.5;
+  last=t;
+  current.rotation.set(pitch,angle,0);
+  renderer.render(scene,camera);
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

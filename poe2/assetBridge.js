@@ -3559,26 +3559,6 @@ export function createAudioEngine() {
 // ---------------------------------------------------------------------------
 
 export const ICON_ATLAS = {
-  equip: {
-    url: './art/deck/equip_icons.png',
-    cols: 9,
-    rows: 14,
-    count: 126,
-    tileW: 64,
-    tileH: 64,
-    imgW: 576,
-    imgH: 896,
-  },
-  items: {
-    url: './art/deck/items.webp',
-    cols: 3,
-    rows: 3,
-    count: 9,
-    tileW: 192,
-    tileH: 192,
-    imgW: 576,
-    imgH: 576,
-  },
   spells: {
     url: './art/deck/spells.webp',
     cols: 3,

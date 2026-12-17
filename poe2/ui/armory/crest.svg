@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 50">
+<defs>
+<linearGradient id="gold" x2="0" y2="1"><stop stop-color="#e4e2fc"/><stop offset=".24" stop-color="#7c73b0"/><stop offset=".43" stop-color="#c4c0f0"/><stop offset=".67" stop-color="#4b4373"/><stop offset=".87" stop-color="#201b36"/><stop offset="1" stop-color="#9890cf"/></linearGradient>
+<linearGradient id="ruby" x2=".4" y2="1"><stop stop-color="#f0f9ff"/><stop offset=".26" stop-color="#67e8f9"/><stop offset=".58" stop-color="#818cf8"/><stop offset="1" stop-color="#4c1d95"/></linearGradient>
+<linearGradient id="wisp" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#38bdf8" stop-opacity="0"/><stop offset=".45" stop-color="#a78bfa" stop-opacity=".62"/><stop offset="1" stop-color="#67e8f9" stop-opacity=".85"/></linearGradient>
+<g id="wing" stroke-linejoin="round">
+<path d="M2 24Q42 12 72 22T116 14" fill="none" stroke="url(#wisp)" stroke-width="2.2" opacity=".75"/>
+<path d="M14 29Q54 36 86 24T118 28" fill="none" stroke="url(#wisp)" stroke-width="1.4" opacity=".55"/>
+<path d="M1 22Q46 18 68 21T100 18L117 11 124 29 104 33Q66 27 48 25Z" fill="#120e24" stroke="#7b72b3"/>
+<path d="M5 22Q63 21 79 24T118 12Q107 24 96 26T5 22M48 33Q90 31 109 26L119 33Q105 28 98 32L103 29Q81 33 48 33M56 12Q76 18 86 15L80 13Q106 12 114 19Q86 22 56 12" fill="url(#gold)"/>
+<path d="M113 22C92 -3 73 18 98 18C87 13 96 8 103 15L110 22Q97 37 110 42C103 34 113 31 118 26Z" fill="#1e173a" stroke="url(#gold)" stroke-width="1.7"/>
+<path d="M50 22 57 19 64 22 57 26Z" fill="#67e8f9"/><path d="M74 25 78 23 84 26 78 28Z" fill="#c4b5fd"/>
+</g></defs>
+<use href="#wing"/><use href="#wing" transform="translate(256 0) scale(-1 1)"/>
+<path d="M128 1Q135 16 147 22Q133 30 128 49Q123 30 109 22Q121 16 128 1Z" fill="url(#gold)" stroke="#141026"/>
+<path d="M128 7 141 22 128 40 115 22Z" fill="#0d0a1c" stroke="#a5f3fc"/>
+<path d="M128 11 137 22 128 35 119 22Z" fill="url(#ruby)" stroke="#a78bfa"/>
+<path d="M121 22 128 14 126 21 128 31Z" fill="#f0f9ff" opacity=".88"/>
+<path d="M130 20 135 22 128 32Z" fill="#312e81"/>
+</svg>

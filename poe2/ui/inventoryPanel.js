@@ -1,29 +1,28 @@
 // ============================================================================
-// poe2/ui/inventoryPanel.js — Equipment (6 Slots), Live Stat Sheet,
-//                             6 PoE Currency Orbs Crafting & 5x6 Inventory Grid
+// Character equipment, crafting and multi-cell inventory
 // ============================================================================
 
+import { armoryHeader, emblem, inventoryStats } from './armoryArt.js';
 import { escapeHtml } from './tooltips.js';
 import { CURRENCIES, RARITIES, RARITY_ORDER } from '../data/items.js';
 import { canApplyCurrency } from '../systems/crafting.js';
 import { createHeroPreview3d } from './heroPreview3d.js';
 
-const EQUIP_ORBIT_SLOTS = [
-  // Left arc around character (top -> bottom)
-  { key: 'helmet', label: '头盔', x: 14, y: 15 },
-  { key: 'shoulder', label: '护肩', x: 8, y: 31 },
-  { key: 'body', label: '胸甲', x: 7, y: 48 },
-  { key: 'gloves', label: '护手', x: 9, y: 65 },
-  { key: 'belt', label: '腰带', x: 16, y: 81 },
-  { key: 'weapon', label: '武器', x: 31, y: 89 },
-  // Right arc around character (top -> bottom)
-  { key: 'amulet', label: '项链', x: 86, y: 15 },
-  { key: 'ring', label: '左戒', x: 92, y: 31 },
-  { key: 'ring2', label: '右戒', x: 93, y: 48 },
-  { key: 'pants', label: '护腿', x: 91, y: 65 },
-  { key: 'boots', label: '战靴', x: 84, y: 81 },
-  { key: 'offhand', label: '副手', x: 69, y: 89 },
+const LEFT_EQUIP_SLOTS = [
+  { key: 'helmet', label: '头盔' },
+  { key: 'body', label: '胸甲' },
+  { key: 'gloves', label: '护手' },
+  { key: 'weapon', label: '武器' },
 ];
+
+const RIGHT_EQUIP_SLOTS = [
+  { key: 'amulet', label: '项链' },
+  { key: 'ring', label: '戒指' },
+  { key: 'belt', label: '腰带' },
+  { key: 'boots', label: '战靴' },
+];
+
+const ALL_8_SLOTS = [...LEFT_EQUIP_SLOTS, ...RIGHT_EQUIP_SLOTS];
 
 const CLASS_PORTRAIT_BY_ID = {
   vesk: './art/start/vesk.webp',
@@ -50,34 +49,74 @@ const DEFAULT_ORBS = [
   { id: 'exalted', name: '崇高石', color: '#ffd86b', desc: '为稀有(黄)装备增加1条全新词缀（最多6条）。' },
 ];
 
-const BAG_SIZE = 30; // 5x6
+import { gearInfo } from '../data/gear.js';
+import { layoutBag, CAPACITY } from '../systems/bag.js';
+import { itemGrid, bindGridMoves } from './itemGrid.js';
 
 export function createInventoryPanel(rootEl, { callbacks, tooltip, applyIconStyle, onClose }) {
   const panel = document.createElement('aside');
-  panel.className = 'poe-panel poe-inv-panel poe-hidden';
+  panel.className = 'poe-panel armory poe-inv-panel poe-hidden';
 
   let open = false;
   let lastSnap = null;
   let armedCurrencyId = null;
   let salvageMode = false;
-  let bagFilter = 'all';
-  let rightTab = 'bag'; // 'bag' | 'craft'
+  let topTab = 'items';     // 'items' | 'stats' | 'craft'
+  let bagTab = 'all';       // 'all' | 'equip' | 'currency' | 'high'
   let playUnfold = false;
   let unfoldTimer = null;
   let orbsCatalog = CURRENCIES.length ? CURRENCIES : DEFAULT_ORBS;
   let flashKey = null;
   let flashTimer = null;
+  let lastRenderSig = '';
+  let pointerDownInPanel = false;
+  let pendingRender = false;
 
   panel.innerHTML = `
-    <div class="poe-panel-header">
-      <div class="poe-panel-title">⚔ 角色装备 · 十二星位 · 行囊 <span style="font-size:11px;color:#d2d6de">[I]</span></div>
-      <button type="button" class="poe-close-btn" data-action="close" title="关闭 [I / Esc]">✕</button>
-    </div>
+    ${armoryHeader(false)}
     <div class="poe-inv-body" data-ref="body"></div>
   `;
   rootEl.appendChild(panel);
+  const headerEl = panel.querySelector('.poe-panel-header');
   const bodyEl = panel.querySelector('[data-ref="body"]');
   const heroPreview = createHeroPreview3d();
+
+  // Allow dragging the panel by its title bar
+  if (headerEl) {
+    headerEl.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || e.target.closest('button')) return;
+      e.preventDefault();
+      const rect = panel.getBoundingClientRect();
+      panel.style.left = `${rect.left}px`;
+      panel.style.top = `${rect.top}px`;
+      panel.style.right = 'auto';
+      panel.style.bottom = 'auto';
+      headerEl.classList.add('dragging');
+
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const origLeft = rect.left;
+      const origTop = rect.top;
+
+      const onMove = (ev) => {
+        const maxLeft = Math.max(0, window.innerWidth - rect.width);
+        const maxTop = Math.max(0, window.innerHeight - 44);
+        const nextLeft = Math.min(maxLeft, Math.max(0, origLeft + (ev.clientX - startX)));
+        const nextTop = Math.min(maxTop, Math.max(0, origTop + (ev.clientY - startY)));
+        panel.style.left = `${nextLeft}px`;
+        panel.style.top = `${nextTop}px`;
+      };
+
+      const onUp = () => {
+        headerEl.classList.remove('dragging');
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+  }
 
   function setArmedCurrency(id) {
     armedCurrencyId = id || null;
@@ -105,8 +144,27 @@ export function createInventoryPanel(rootEl, { callbacks, tooltip, applyIconStyl
     return snap?.currencies || snap?.currency || {};
   }
 
+  function computeRenderSig(snap) {
+    if (!snap) return '';
+    const eq = snap.equipment || {};
+    const inv = snap.inventory || [];
+    const cur = getCurrencies(snap);
+    const p = snap.player || {};
+    const gold = Math.floor(p.gold ?? snap.gold ?? 0);
+    const classId = p.classId || snap.classId || 'vesk';
+    const eqSig = ALL_8_SLOTS.map(({ key }) => {
+      const it = eq[key];
+      return it ? `${it.id || it.name}:${it.rarity}:${it.score || 0}:${(it.affixes || []).length}` : '-';
+    }).join('|');
+    const invSig = inv.map(it => it ? `${it.uid || it.id || it.name}:${it.rarity}:${it.bagCell}:${it.mods?.length}` : '-').join('|');
+    const curSig = Object.entries(cur).map(([k, v]) => `${k}:${v}`).join(',');
+    const statsSig = topTab === 'stats' ? JSON.stringify(snap.stats || {}) : '';
+    return `${topTab}|${bagTab}|${salvageMode}|${armedCurrencyId || ''}|${flashKey || ''}|${classId}|${gold}|${eqSig}|${invSig}|${curSig}|${statsSig}`;
+  }
+
   function render() {
     if (!open || !lastSnap) return;
+    lastRenderSig = computeRenderSig(lastSnap);
     const eq = lastSnap.equipment || {};
     const inv = lastSnap.inventory || [];
     const stats = lastSnap.stats || {};
@@ -114,10 +172,10 @@ export function createInventoryPanel(rootEl, { callbacks, tooltip, applyIconStyl
     const p = lastSnap.player || {};
     const gold = Math.floor(p.gold ?? lastSnap.gold ?? 0);
 
-    // Compute Gear Score & Combat Power
+    // Compute Gear Score & Counts
     let gearScore = 0;
     let equippedCount = 0;
-    for (const { key } of EQUIP_ORBIT_SLOTS) {
+    for (const { key } of ALL_8_SLOTS) {
       const it = eq[key];
       if (!it) continue;
       equippedCount++;
@@ -125,13 +183,12 @@ export function createInventoryPanel(rootEl, { callbacks, tooltip, applyIconStyl
       gearScore += rW + (it.ilvl || 1) * 4 + (it.mods?.length || 0) * 35;
     }
     const dps = Math.round(stats.estimatedDps ?? stats.dps ?? lastSnap.skillSlots?.[0]?.computed?.dpsEstimate ?? 0);
-    const combatPower = Math.max(gearScore, Math.round(dps * 0.45 + (stats.maxLife ?? 100) * 0.6 + gearScore));
-
+    const critC = Number(stats.critChance ?? 5).toFixed(1);
+    const critM = Math.round(stats.critMulti ?? 150);
+    const mvSpd = Math.round(100 + (stats.moveSpeedPct ?? 0));
     const classId = p.classId || lastSnap.classId || 'kiri';
-    const portraitSrc = CLASS_PORTRAIT_BY_ID[classId] || './art/start/frostplume.webp';
 
-    // 1. Left Stage: 12 Equipment Slots Orbiting Around Character
-    const orbitHtml = EQUIP_ORBIT_SLOTS.map(({ key, label, x, y }, idx) => {
+    const renderEquipSlot = ({ key, label }, idx) => {
       const item = eq[key];
       const rKey = item?.rarity || 'normal';
       const rMeta = RARITIES[rKey] || RARITIES.normal;
@@ -140,52 +197,21 @@ export function createInventoryPanel(rootEl, { callbacks, tooltip, applyIconStyl
       const fCls = flashKey === fKey ? 'craft-flash' : '';
       const tCls = armedCurrencyId && item && canApplyCurrency(armedCurrencyId, item) ? 'craft-target' : '';
       return `
-        <div class="poe-orbit-slot ${rCls} ${fCls} ${tCls}" data-equip-slot="${key}" style="left:${x}%;top:${y}%;--orbit-x:${x}%;--orbit-y:${y}%;--orbit-delay:${idx * 26}ms;">
+        <div class="poe-dnf-slot ${rCls} ${fCls} ${tCls}" data-equip-slot="${key}" style="--slot-delay:${idx * 32}ms;--quality:${item ? rMeta.color : '#b68956'}" title="${escapeHtml(label)}">
           ${item
             ? `<div class="poe-icon" data-item-icon="eq:${key}" style="width:32px;height:32px;"></div>
-               <span class="poe-orbit-badge" style="color:${rMeta.color}">${rMeta.name.slice(0, 1)}</span>`
-            : `<span class="poe-orbit-plus">+</span>`}
-          <span class="poe-orbit-label" style="color:${item ? rMeta.color : '#c4c9d2'}">${label}</span>
+               <span class="poe-dnf-slot-name">${escapeHtml(label)}</span>`
+            : `<span class="poe-dnf-empty-label">${escapeHtml(label)}</span>`}
         </div>
       `;
-    }).join('');
+    };
 
-    // Compact stat bar under character
-    const critC = Number(stats.critChance ?? 5).toFixed(1);
-    const critM = Math.round(stats.critMulti ?? 150);
-    const mvSpd = Math.round(100 + (stats.moveSpeedPct ?? 0));
-
-    // 2. Right Stage: Filter Tabs + 6x5 Bag Grid (or Craft Orbs Tab) + Vertical Right Tabs + Bottom Melt/Sort Buttons
-    const filterButtonsHtml = [
-      `<button type="button" class="poe-ref-tab ${bagFilter === 'all' ? 'active' : ''}" data-bag-filter="all">全部</button>`,
-      ...RARITY_ORDER.map((rKey) => {
-        const meta = RARITIES[rKey];
-        const active = bagFilter === rKey ? 'active' : '';
-        return `<button type="button" class="poe-ref-tab ${active}" data-bag-filter="${rKey}" style="color:${meta.color}">${meta.name}</button>`;
-      }),
-    ].join('');
-
-    const bagCells = [];
-    for (let i = 0; i < BAG_SIZE; i++) {
-      const rawItem = inv[i] || null;
-      const item = rawItem && (bagFilter === 'all' || (rawItem.rarity || 'normal') === bagFilter) ? rawItem : null;
-      const rKey = item?.rarity || 'normal';
-      const rMeta = RARITIES[rKey] || RARITIES.normal;
-      const rCls = item ? `rarity-${rKey}` : '';
-      const fKey = `inv:${i}`;
-      const fCls = flashKey === fKey ? 'craft-flash' : '';
-      const tCls = armedCurrencyId && item && canApplyCurrency(armedCurrencyId, item) ? 'craft-target' : '';
-      bagCells.push(`
-        <div class="poe-slot-box poe-bag-cell ${rCls} ${fCls} ${tCls}" data-inv-idx="${i}">
-          ${item
-            ? `<div class="poe-icon" data-item-icon="inv:${i}" style="width:30px;height:30px;"></div>
-               <div class="poe-slot-item-name" style="color:${rMeta.color}">${escapeHtml(item.name || item.baseName)}</div>`
-            : ''}
-        </div>
-      `);
-    }
+    const leftSlotsHtml = LEFT_EQUIP_SLOTS.map((s, i) => renderEquipSlot(s, i)).join('');
+    const rightSlotsHtml = RIGHT_EQUIP_SLOTS.map((s, i) => renderEquipSlot(s, i + 4)).join('');
 
     const orbList = orbsCatalog.length ? orbsCatalog : DEFAULT_ORBS;
+    const totalOrbs = orbList.reduce((acc, o) => acc + (currency[o.id] ?? 0), 0);
+
     const orbsHtml = orbList.map(orb => {
       const cnt = currency[orb.id] ?? 0;
       const armed = armedCurrencyId === orb.id ? 'armed' : '';
@@ -201,83 +227,79 @@ export function createInventoryPanel(rootEl, { callbacks, tooltip, applyIconStyl
 
     const craftBanner = armedCurrencyId
       ? `<div class="poe-craft-banner">
-           <span>✦ 已握持【${escapeHtml(getOrbInfo(armedCurrencyId).name)}】— 点击左侧任意装备或行囊物品制作</span>
+           <span>✦ 已握持【${escapeHtml(getOrbInfo(armedCurrencyId).name)}】— 点击装备立即洗练</span>
            <button type="button" class="poe-btn poe-btn-sm" data-action="cancelCraft">取消</button>
          </div>`
       : '';
 
-    const rightMainHtml = rightTab === 'craft'
-      ? `<div class="poe-craft-panel-body">
-           <div class="poe-craft-tip">点击下方通货石后，再点击左侧环绕的穿戴装备或切回背包点击装备即可洗练词缀：</div>
-           <div class="poe-currency-tray">${orbsHtml}</div>
-           ${craftBanner}
-           <div class="poe-stat-strip" style="margin-top:auto;">
-             <div class="poe-stat-row"><span class="poe-stat-k">DPS</span><span class="poe-stat-v gold">${dps}</span></div>
-             <div class="poe-stat-row"><span class="poe-stat-k">生命</span><span class="poe-stat-v">${Math.round(stats.maxLife ?? p.maxHp ?? 100)}</span></div>
-             <div class="poe-stat-row"><span class="poe-stat-k">护盾</span><span class="poe-stat-v cold">${Math.round(stats.maxEs ?? p.maxEs ?? 0)}</span></div>
-             <div class="poe-stat-row"><span class="poe-stat-k">暴击/爆伤</span><span class="poe-stat-v gold">${critC}%/${critM}%</span></div>
-             <div class="poe-stat-row"><span class="poe-stat-k">移速</span><span class="poe-stat-v">${mvSpd}%</span></div>
-             <div class="poe-stat-row"><span class="poe-stat-k">三抗</span><span class="poe-stat-v fire">${Math.round(stats.fireRes ?? 0)}/${Math.round(stats.coldRes ?? 0)}/${Math.round(stats.lightningRes ?? 0)}%</span></div>
-             <div class="poe-stat-row"><span class="poe-stat-k">IIR</span><span class="poe-stat-v gold">+${Math.round(stats.iir ?? 0)}%</span></div>
-             <div class="poe-stat-row"><span class="poe-stat-k">星币</span><span class="poe-stat-v gold">${gold}</span></div>
-           </div>
-         </div>`
-      : `<div class="poe-bag-grid">${bagCells.join('')}</div>`;
+    const layout = layoutBag(inv, false, undefined, undefined, bagTab);
+
+    let bagBodyHtml = '';
+    if (topTab === 'stats') {
+      bagBodyHtml = inventoryStats(stats, p, dps, gearScore, critC, critM, mvSpd);
+    } else {
+      bagBodyHtml = itemGrid(inv, layout, bagTab, false, (item, i) => {
+        const flash = flashKey === 'inv:' + i ? 'craft-flash' : '';
+        const craft = armedCurrencyId && canApplyCurrency(armedCurrencyId, item) ? 'craft-target' : '';
+        return flash + ' ' + craft;
+      });
+    }
 
     const unfoldCls = playUnfold ? 'poe-orbit-unfold' : '';
 
+    const oldWrap = bodyEl.querySelector('.poe-dnf-grid-wrap');
+    const scroll = oldWrap?.dataset.tab === topTab ? oldWrap.scrollTop : 0;
     bodyEl.innerHTML = `
-      <div class="poe-ref-layout">
-        <!-- Left Half: Character + 12 Orbiting Equipment Slots -->
-        <div class="poe-char-stage ${unfoldCls}">
-          <div class="poe-gear-score-crest">
-            <span class="poe-crest-title">装备总评分</span>
-            <strong class="poe-crest-val">${gearScore}</strong>
-            <span class="poe-crest-sub">${equippedCount}/12 已穿戴</span>
-          </div>
+      <div class="poe-dnf-top-tabs">
+        <button type="button" class="poe-dnf-top-tab ${topTab === 'items' ? 'active' : ''}" data-top-tab="items">${emblem('inventory')}物品栏</button>
+        <button type="button" class="poe-dnf-top-tab ${topTab === 'stats' ? 'active' : ''}" data-top-tab="stats">${emblem('stats')}属性</button>
+      </div>
 
-          <div class="poe-char-pedestal">
-            <div class="poe-char-3d-mount" data-ref="hero3dMount" title="按住左右拖动可旋转角色视角"></div>
-            <div class="poe-char-aura"></div>
-          </div>
-
-          ${orbitHtml}
-
-          <div class="poe-combat-power-bar">
-            <span class="poe-cp-badge">战</span>
-            <strong class="poe-cp-num">${combatPower}</strong>
-          </div>
-
-          <div class="poe-stage-mini-stats">
-            <span>Lv.${p.level ?? 1}</span>
-            <span>DPS ${dps}</span>
-            <span>暴击 ${critC}%/${critM}%</span>
-            <span>星币 ${gold}</span>
-          </div>
+      <!-- Upper Character & 8-Slot Equipment Stage (4 Left + 3D Hero + 4 Right) -->
+      <div class="poe-dnf-stage ${unfoldCls}">
+        <div class="poe-dnf-col left">${leftSlotsHtml}</div>
+        <div class="poe-dnf-center">
+          <div class="poe-dnf-score-pill">${emblem('gm')} 评分 <strong>${gearScore.toLocaleString()}</strong><em>${equippedCount}/8</em></div>
+          <div class="poe-char-3d-mount" data-ref="hero3dMount" title="按住左右拖动可旋转角色视角"></div>
+          <div class="poe-char-aura"></div>
         </div>
+        <div class="poe-dnf-col right">${rightSlotsHtml}</div>
 
-        <!-- Right Half: Filter Bar + 5x6 Grid + Bottom Actions + Side Tabs -->
-        <div class="poe-bag-stage">
-          <div class="poe-bag-main">
-            <div class="poe-ref-tabs">${filterButtonsHtml}</div>
-            ${craftBanner && rightTab === 'bag' ? craftBanner : ''}
-            ${rightMainHtml}
-            <div class="poe-ref-bottom-actions">
-              <button type="button" class="poe-btn-melt ${salvageMode ? 'active' : ''}" data-action="toggleSalvage" title="点击开启分解模式，再次点击背包装备即可熔炼；双击或Shift+左键也可分解">
-                ${salvageMode ? '熔炼中 (点击装备分解)' : '装备熔炼'}
-              </button>
-              <button type="button" class="poe-btn-sort" data-action="sortBag">整理</button>
-            </div>
-          </div>
+        <div class="poe-dnf-stage-tools left">
+          <button type="button" class="poe-dnf-stage-btn" data-action="toggleStash" title="打开/关闭仓库">${emblem('chest')}仓库</button>
+        </div>
+        <div class="poe-dnf-stage-tools right">
+          <button type="button" class="poe-dnf-mini-btn" data-action="sortBag" title="整理背包（按品质排序）">${emblem('sort')}整理</button>
+        </div>
+      </div>
 
-          <div class="poe-side-tabs">
-            <button type="button" class="poe-side-tab ${rightTab === 'bag' ? 'active' : ''}" data-right-tab="bag">背包</button>
-            <button type="button" class="poe-side-tab ${rightTab === 'craft' ? 'active' : ''}" data-right-tab="craft">制作</button>
-          </div>
+      ${craftBanner}
+
+      ${topTab === 'items' ? `
+      <!-- Middle Bag Category Tabs -->
+      <div class="poe-dnf-bag-tabs">
+        <button type="button" class="poe-dnf-bag-tab ${bagTab === 'all' ? 'active' : ''}" data-bag-tab="all">${emblem('grid')}全部</button>
+        <button type="button" class="poe-dnf-bag-tab ${bagTab === 'equip' ? 'active' : ''}" data-bag-tab="equip">${emblem('sword')}装备</button>
+        <button type="button" class="poe-dnf-bag-tab ${bagTab === 'props' ? 'active' : ''}" data-bag-tab="props">${emblem('flask')}道具</button>
+      </div>
+      ` : ''}
+
+      <!-- Backpack / Stats / Craft -->
+      <div class="poe-dnf-grid-wrap" data-tab="${topTab}">
+        ${bagBodyHtml}
+      </div>
+
+      <!-- Bottom Currency Footer -->
+      <div class="poe-dnf-footer">
+        <div class="poe-dnf-currency-bar">
+          <div class="poe-dnf-cur-cell"><span>${emblem('inventory')}背包</span><strong>${bagTab === 'all' ? layout.used : layoutBag(inv).used}/${CAPACITY}</strong></div>
+          <div class="poe-dnf-cur-cell"><span>${emblem('gems')}通货</span><strong>${totalOrbs} 个</strong></div>
+          <div class="poe-dnf-cur-cell"><span>${emblem('gold')}金币</span><strong>${gold.toLocaleString()}</strong></div>
         </div>
       </div>
     `;
 
+    bodyEl.querySelector('.poe-dnf-grid-wrap').scrollTop = scroll;
     // Mount & run live 3D idle character preview without recreating WebGL context
     const mountEl = bodyEl.querySelector('[data-ref="hero3dMount"]');
     if (mountEl) {
@@ -292,11 +314,35 @@ export function createInventoryPanel(rootEl, { callbacks, tooltip, applyIconStyl
       if (ref.startsWith('eq:')) item = eq[ref.slice(3)];
       else if (ref.startsWith('inv:')) item = inv[Number(ref.slice(4))];
       if (item) {
-        const sz = ref.startsWith('eq:') ? 32 : 30;
-        applyIconStyle(iconEl, 'equip', item.iconIndex ?? 0, sz, null, (item.name || '?').slice(0, 1));
+        const sz = ref.startsWith('eq:') ? 40 : 30;
+        applyIconStyle(iconEl, 'equip', gearInfo(item).iconIndex, sz, null, (item.name || '?').slice(0, 1));
       }
     });
   }
+
+  bindGridMoves(panel, () => lastSnap?.inventory || [], callbacks.onMoveItem, tooltip, () => {
+    pointerDownInPanel = false;
+    if (pendingRender && open) { pendingRender = false; render(); }
+  }, {
+    source: 'inv',
+    cols: 10,
+    rows: 12,
+    onCrossDrop: (drag, cell) => callbacks.onStashWithdraw?.(drag.tabIdx, drag.index, cell),
+  });
+
+  panel.addEventListener('mousedown', (e) => {
+    if (e.button === 0) pointerDownInPanel = true;
+  });
+  window.addEventListener('mouseup', () => {
+    if (!pointerDownInPanel) return;
+    pointerDownInPanel = false;
+    if (pendingRender && open && !playUnfold) {
+      pendingRender = false;
+      setTimeout(() => {
+        if (open && !playUnfold) render();
+      }, 0);
+    }
+  });
 
   // Event delegation
   panel.addEventListener('click', (e) => {
@@ -314,6 +360,8 @@ export function createInventoryPanel(rootEl, { callbacks, tooltip, applyIconStyl
         render();
       } else if (act === 'sortBag') {
         callbacks.onSortInventory?.();
+      } else if (act === 'toggleStash') {
+        callbacks.onToggleStash?.();
       } else if (act === 'salvageJunk') {
         const inv = lastSnap?.inventory || [];
         // Salvage from highest index down so index removal stays safe
@@ -327,16 +375,17 @@ export function createInventoryPanel(rootEl, { callbacks, tooltip, applyIconStyl
       return;
     }
 
-    const rightTabBtn = e.target.closest('[data-right-tab]');
-    if (rightTabBtn) {
-      rightTab = rightTabBtn.dataset.rightTab || 'bag';
+    const topTabBtn = e.target.closest('[data-top-tab]');
+    if (topTabBtn) {
+      topTab = topTabBtn.dataset.topTab || 'items';
       render();
       return;
     }
 
-    const filterBtn = e.target.closest('[data-bag-filter]');
-    if (filterBtn) {
-      bagFilter = filterBtn.dataset.bagFilter || 'all';
+    const bagTabBtn = e.target.closest('[data-bag-tab]');
+    if (bagTabBtn) {
+      topTab = 'items';
+      bagTab = bagTabBtn.dataset.bagTab || 'all';
       render();
       return;
     }
@@ -373,6 +422,11 @@ export function createInventoryPanel(rootEl, { callbacks, tooltip, applyIconStyl
       if (armedCurrencyId) {
         callbacks.onCraftItem?.(armedCurrencyId, { location: 'inventory', index: idx, item });
         triggerFlash(`inv:${idx}`);
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        callbacks.onStashDeposit?.(idx);
+        tooltip.hide();
         return;
       }
       if (salvageMode || e.shiftKey) {
@@ -435,20 +489,6 @@ export function createInventoryPanel(rootEl, { callbacks, tooltip, applyIconStyl
 
   // Tooltips on hover
   panel.addEventListener('mousemove', (e) => {
-    const rightTabBtn = e.target.closest('[data-right-tab]');
-    if (rightTabBtn) {
-      rightTab = rightTabBtn.dataset.rightTab || 'bag';
-      render();
-      return;
-    }
-
-    const filterBtn = e.target.closest('[data-bag-filter]');
-    if (filterBtn) {
-      bagFilter = filterBtn.dataset.bagFilter || 'all';
-      render();
-      return;
-    }
-
     const orbBtn = e.target.closest('[data-orb-id]');
     if (orbBtn) {
       const id = orbBtn.dataset.orbId;
@@ -477,7 +517,7 @@ export function createInventoryPanel(rootEl, { callbacks, tooltip, applyIconStyl
         const equipped = lastSnap?.equipment?.[item.slot] || null;
         const hint = armedCurrencyId
           ? `左键使用【${getOrbInfo(armedCurrencyId).name}】制作此装备`
-          : (salvageMode ? '左键立即分解为金币与通货碎片' : '右键/双击穿戴 · Shift+左键分解');
+          : (salvageMode ? '左键立即分解为金币与通货碎片' : '右键/双击穿戴 · Ctrl+左键存仓库 · Shift+左键分解');
         tooltip.showItem(item, { x: e.clientX, y: e.clientY, equippedItem: equipped, hint });
       } else {
         tooltip.hide();
@@ -529,8 +569,18 @@ export function createInventoryPanel(rootEl, { callbacks, tooltip, applyIconStyl
       if (armedCurrencyId && (getCurrencies(snap)[armedCurrencyId] ?? 0) <= 0) {
         setArmedCurrency(null);
       }
-      // Keep DOM untouched while opening unfold animation is playing
-      if (open && !playUnfold) render();
+      // Keep DOM untouched while opening unfold animation or pointer click is active,
+      // and skip redundant innerHTML rebuilds when displayed data has not changed.
+      if (open && !playUnfold) {
+        const nextSig = computeRenderSig(snap);
+        if (nextSig !== lastRenderSig) {
+          if (pointerDownInPanel) {
+            pendingRender = true;
+          } else {
+            render();
+          }
+        }
+      }
     },
     destroy() {
       clearTimeout(flashTimer);

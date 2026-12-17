@@ -35,6 +35,7 @@ function serializeState(state) {
     allocatedPassives: allocated,
     equipment: state.equipment || {},
     inventory: Array.isArray(state.inventory) ? state.inventory : [],
+    stash: Array.isArray(state.stash?.tabs) ? state.stash : undefined,
     currencies: state.currencies || {},
     skillSlots: Array.isArray(state.skillSlots) ? state.skillSlots : [],
     ownedActiveSkills: Array.isArray(state.ownedActiveSkills) ? state.ownedActiveSkills : [],

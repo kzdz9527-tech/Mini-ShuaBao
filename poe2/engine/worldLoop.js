@@ -2,11 +2,17 @@
 
 import { getClassById } from '../data/classes.js';
 import { computeEffectiveSkill, ACTIVE_SKILL_BY_ID, SUPPORT_GEM_BY_ID } from '../data/skills.js';
+import { canStore } from '../systems/bag.js';
+import { gearInfo } from '../data/gear.js';
 import { CURRENCY_BY_ID } from '../data/items.js';
 import { createWaystone, RARE_MOD_BY_ID } from '../data/monsters.js';
+import { getMapById } from '../data/maps.js';
+import { buildAshwakeWorld } from '../ashwakeWorld.js';
+import { loadSettings } from '../ui/settingsPanel.js';
 import { computeCharacterStats, xpForLevel } from '../systems/stats.js';
-import { rollMonsterLoot, generateItem, makeEquipmentDrop } from '../systems/loot.js';
+import { rollMonsterLoot, generateItem, makeEquipmentDrop, gearShowcase } from '../systems/loot.js';
 import { createInputManager } from './input.js';
+import { flaskCost, flaskRecovery } from '../systems/flasks.js';
 import { createVfxManager } from './vfx.js';
 import { createEnemyManager, UNIT_SCALE } from './enemies.js';
 import { createCombatEngine } from './combat.js';
@@ -44,11 +50,22 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
   );
 
   // 2. Load real Starglade 3D Aster Reach world, walkability SDF, and 3D model catalog in parallel
-  const [walkability, world] = await Promise.all([
+  const [baseWalkability, world] = await Promise.all([
     bridge.loadWalkability(),
     bridge.buildArenaWorld(scene, renderer),
     bridge.loadModelCatalog(),
   ]);
+
+  let ashwake = null;
+  let activeWalkability = baseWalkability;
+  const walkability = {
+    get arenaData() { return activeWalkability.arenaData; },
+    getHeight: (x, z) => activeWalkability.getHeight(x, z),
+    isWalkable: (x, z, r) => activeWalkability.isWalkable(x, z, r),
+    clampWalkable: (x, z, px, pz, r) => activeWalkability.clampWalkable(x, z, px, pz, r),
+    isWater: (x, z) => activeWalkability.isWater?.(x, z) || false,
+    findNearestWalkable: (x, z, r) => activeWalkability.findNearestWalkable(x, z, r),
+  };
 
   const vfx = createVfxManager(scene, THREE, { unitScale: UNIT_SCALE });
 
@@ -56,6 +73,7 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
   let state = null;
   let playerStats = null;
   let activeWaystone = createWaystone(1, 'normal');
+  let activeMapId = 'index';
   let running = false;
   let rafId = 0;
   let lastTs = 0;
@@ -121,7 +139,39 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
   // Ground loot drops
   const lootDrops = [];
   let showLootLabels = true;
-  let gmGodMode = false;
+  const initSettings = loadSettings();
+  let beamRarities = initSettings.beamRarities;
+  let otherBeams = Boolean(initSettings.otherBeams);
+
+  function applyLootBeamVisibility(drop) {
+    if (!drop?.visual?.beam) return;
+    const allowed = drop.kind === 'item'
+      ? drop.arcElapsed >= drop.arcDuration && beamRarities[drop.rarity || 'normal'] !== false
+      : (drop.kind === 'gold' ? false : otherBeams);
+    drop.visual.beam.visible = allowed;
+    const meta = drop.visual.beamMeta;
+    if (meta) {
+      if (meta.beamPulse) meta.beamPulse.visible = allowed;
+      if (meta.baseGlow) meta.baseGlow.visible = allowed;
+      if (Array.isArray(meta.motes)) {
+        for (const m of meta.motes) {
+          if (m?.mesh) m.mesh.visible = allowed;
+        }
+      }
+    }
+  }
+
+  function setBeamSettings(nextSettings) {
+    if (!nextSettings) return;
+    if (nextSettings.beamRarities) {
+      beamRarities = { ...beamRarities, ...nextSettings.beamRarities };
+    }
+    if (typeof nextSettings.otherBeams === 'boolean') {
+      otherBeams = nextSettings.otherBeams;
+    }
+    for (const d of lootDrops) applyLootBeamVisibility(d);
+  }
+  let gmGodMode = true;
   let gmNoShake = true;
   let hoveredMonster = null;
   let lastTargetMonster = null;
@@ -210,29 +260,45 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
     }
   }
 
-  function spawnLootDrop(dropData, originX, originZ) {
+  function spawnLootDrop(dropData, originX, originZ, target = null) {
+    const gear = dropData.kind === 'item' && dropData.item ? gearInfo(dropData.item) : null;
     const ang = Math.random() * Math.PI * 2;
-    const dist = 35 + Math.random() * 80;
-    const safe = walkability.findNearestWalkable(originX + Math.cos(ang) * dist, originZ + Math.sin(ang) * dist, 14);
+    let safe, best = -1;
+    // Spread equipment around a pack without moving any drop off walkable ground.
+    for (let k = 0; k < (gear ? 8 : 1); k++) {
+      const theta = ang + k * 2.4;
+      const dist = (gear ? 56 : 35) + Math.random() * 80;
+      const p = target && k === 0
+        ? walkability.findNearestWalkable(target.x, target.z, 14)
+        : walkability.findNearestWalkable(originX + Math.cos(theta) * dist, originZ + Math.sin(theta) * dist, 14);
+      let nearest = 80;
+      if (gear) for (const other of lootDrops) {
+        if (other.kind === 'item') nearest = Math.min(nearest, Math.hypot(p.x - other.x, p.z - other.z));
+      }
+      if (nearest > best) { safe = p; best = nearest; }
+      if (best >= 64) break;
+    }
     const groundY = walkability.getHeight(safe.x, safe.z);
-
-    const beamHeight = dropData.beamTier >= 1 ? 210 : 0;
-    const iconIdx = dropData.kind === 'item' && dropData.item ? (dropData.item.iconIndex ?? 0) : null;
-    const vis = vfx.createLootVisual(dropData.beamColor || dropData.color || '#fbbf24', beamHeight, iconIdx);
+    const beamHeight = gear ? 86 + 32 * (dropData.beamTier || 1) : dropData.beamTier >= 1 ? 210 : 0;
+    const vis = vfx.createLootVisual(dropData.beamColor || dropData.color || '#fbbf24', beamHeight, gear);
     vis.group.position.set(safe.x, groundY, safe.z);
+    if (gear) vis.group.visible = false;
     scene.add(vis.group);
 
-    lootDrops.push({
+    const dropObj = {
       ...dropData,
-      startX: safe.x,
-      startZ: safe.z,
+      startX: originX,
+      startZ: originZ,
+      startY: gear ? walkability.getHeight(originX, originZ) + 22 : groundY,
       x: safe.x,
       z: safe.z,
       y: groundY,
       arcElapsed: 0,
-      arcDuration: 0,
+      arcDuration: gear ? 0.32 + Math.random() * 0.13 : 0,
       visual: vis,
-    });
+    };
+    applyLootBeamVisibility(dropObj);
+    lootDrops.push(dropObj);
   }
 
   function collectLootDrop(dropIdx) {
@@ -241,32 +307,40 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
 
     let pickedUp = true;
     if (drop.kind === 'gold') {
-      state.gold += drop.amount || 10;
+      const amt = drop.amount || 10;
+      state.gold += amt;
       audio?.play('gold.gain', { volume: 0.42 });
-      spawnFloatingText(player.x, player.y + 62, player.z, `+${drop.amount} 星币`, 'stagger', false);
+      spawnFloatingText(player.x, player.y + 62, player.z, `+${amt} 星币`, 'stagger', false);
+      ui.pushLootLog?.({ name: '星币', kind: 'gold', color: '#fbbf24', amount: amt });
     } else if (drop.kind === 'currency') {
-      state.currencies[drop.currencyId] = (state.currencies[drop.currencyId] || 0) + (drop.amount || 1);
+      const amt = drop.amount || 1;
+      state.currencies[drop.currencyId] = (state.currencies[drop.currencyId] || 0) + amt;
       audio?.play('shop.buy', { volume: 0.65 });
       const curName = CURRENCY_BY_ID[drop.currencyId]?.name || drop.label;
       ui.pushToast(`拾取通货：${curName}`, drop.beamTier >= 2 ? 'unique' : 'info', 2400);
+      ui.pushLootLog?.({ name: curName, kind: 'currency', color: drop.beamColor || '#93c5fd', amount: amt });
     } else if (drop.kind === 'item' && drop.item) {
-      if (state.inventory.length >= 30) {
-        ui.pushToast('背包已满 (30/30)！按 [I] 分解不需要的装备', 'error', 2600);
+      if (!canStore(state.inventory, drop.item)) {
+        const { gridW, gridH } = gearInfo(drop.item);
+        ui.pushToast(`需要 ${gridW}×${gridH} 连续空格，按 [I] 整理背包`, 'error', 2400);
         pickedUp = false;
       } else {
         state.inventory.push(drop.item);
         audio?.play('shop.buy', { volume: 0.65 });
         ui.pushToast(`拾取装备：${drop.item.name}`, drop.rarity === 'pink' ? 'mythic' : drop.rarity === 'mythic' ? 'mythic' : drop.rarity === 'unique' ? 'unique' : 'info', 2500);
+        ui.pushLootLog?.({ name: drop.item.name, kind: 'item', color: drop.beamColor || drop.color || '#e5e7eb', item: drop.item });
       }
     } else if (drop.kind === 'skill_gem') {
       if (!state.ownedActiveSkills.includes(drop.gemId)) {
         state.ownedActiveSkills.push(drop.gemId);
         const name = ACTIVE_SKILL_BY_ID[drop.gemId]?.name || drop.label;
         ui.pushToast(`习得新技能宝石：${name} (按 [G] 装备)`, 'levelup', 3500);
+        ui.pushLootLog?.({ name: `技能宝石: ${name}`, kind: 'skill_gem', color: drop.beamColor || '#67e8f9' });
       } else {
         // Duplicate skill gem grants gem experience / gold bonus!
         state.gold += 35;
         ui.pushToast(`重复技能宝石转化为 +35 星币`, 'info', 2000);
+        ui.pushLootLog?.({ name: '星币', kind: 'gold', color: '#fbbf24', amount: 35 });
       }
       audio?.play('champion.levelup', { volume: 0.55 });
     } else if (drop.kind === 'support_gem') {
@@ -274,9 +348,11 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
         state.ownedSupportGems.push(drop.gemId);
         const name = SUPPORT_GEM_BY_ID[drop.gemId]?.name || drop.label;
         ui.pushToast(`获得新辅助宝石：${name} (按 [G] 镶嵌)`, 'levelup', 3500);
+        ui.pushLootLog?.({ name: `辅助宝石: ${name}`, kind: 'support_gem', color: drop.beamColor || '#67e8f9' });
       } else {
         state.gold += 30;
         ui.pushToast(`重复辅助宝石转化为 +30 星币`, 'info', 2000);
+        ui.pushLootLog?.({ name: '星币', kind: 'gold', color: '#fbbf24', amount: 30 });
       }
       audio?.play('champion.levelup', { volume: 0.55 });
     } else if (drop.kind === 'waystone' && drop.waystone) {
@@ -286,11 +362,21 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
       }
       audio?.play('champion.levelup', { volume: 0.72 });
       ui.pushToast(`拾取异界引路石：${drop.waystone.name} (按 [M] 开启)`, 'unique', 3800);
+      ui.pushLootLog?.({ name: drop.waystone.name, kind: 'waystone', color: drop.beamColor || '#fbbf24' });
     }
 
     if (pickedUp) {
-      scene.remove(drop.visual.group);
+      const streamColor = drop.beamColor || drop.color || (drop.kind === 'gold' ? '#fbbf24' : '#60a5fa');
+      vfx.spawnLootHomingVfx(
+        drop.x,
+        drop.y,
+        drop.z,
+        () => ({ x: player.x, y: player.y + 38, z: player.z }),
+        streamColor
+      );
+      drop.visual.dispose();
       lootDrops.splice(dropIdx, 1);
+      if (drop.kind === 'item') onSaveRequested?.();
       ui.forcePanelRefresh?.();
     }
     return pickedUp;
@@ -459,26 +545,32 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
   }
 
   function useFlask(idx) {
-    if (!state || !playerStats || player.dead) return false;
+    if (!running || !state || !playerStats || player.dead || ui.isAnyModalOpen?.()) return false;
     const fl = state.flasks?.[idx];
     if (!fl) return false;
-    const cost = fl.chargeCost || 20;
+    const life = fl.kind === 'life';
+    const resource = life ? 'life' : 'mana';
+    const label = life ? '生命' : '法力';
+    const max = life ? playerStats.maxLife : playerStats.maxMana;
+    if (!life && playerStats.keystones?.bm) {
+      ui.pushToast('祭血术已生效，无需使用蓝瓶', 'info', 1300);
+      return false;
+    }
+    const current = state[resource];
+    if (Math.round(current) >= max) {
+      ui.pushToast(`${label}已满`, 'info', 1000);
+      return false;
+    }
+    const cost = flaskCost(fl);
     if ((fl.charges || 0) < cost) {
       ui.pushToast(`${fl.name}充能不足！击杀怪物即可充能`, 'error', 1600);
       return false;
     }
     fl.charges -= cost;
-    if (fl.kind === 'life' || idx === 0) {
-      const heal = Math.max(25, Math.round(playerStats.maxLife * (fl.healPct || 0.48)));
-      state.life = Math.min(playerStats.maxLife, state.life + heal);
-      spawnFloatingText(player.x, player.y + 68, player.z, `+${heal} 生命`, 'heal', false);
-      vfx.spawnShockwave(player.x, player.y, player.z, 68, 0xef4444, 0.32, 0.3);
-    } else {
-      const mana = Math.max(20, Math.round(playerStats.maxMana * (fl.healPct || 0.55)));
-      state.mana = Math.min(playerStats.maxMana, state.mana + mana);
-      spawnFloatingText(player.x, player.y + 68, player.z, `+${mana} 魔力`, 'cold', false);
-      vfx.spawnShockwave(player.x, player.y, player.z, 68, 0x3b82f6, 0.32, 0.3);
-    }
+    state[resource] = Math.min(max, current + flaskRecovery(fl, max));
+    const gained = Math.round(state[resource]) - Math.round(current);
+    spawnFloatingText(player.x, player.y + 68, player.z, `+${gained} ${label}`, life ? 'heal' : 'cold', false);
+    vfx.spawnShockwave(player.x, player.y, player.z, 68, life ? 0xef4444 : 0x3b82f6, 0.32, 0.3);
     audio?.play('shop.buy', { volume: 0.55 });
     return true;
   }
@@ -562,27 +654,34 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
 
   function clearLoot() {
     for (const d of lootDrops) {
-      scene.remove(d.visual.group);
+      d.visual.dispose();
     }
     lootDrops.length = 0;
   }
 
-  function applyBiomeAtmosphere(waystone) {
+  function applyBiomeAtmosphere(waystone, mapMeta = null) {
     const biome = waystone?.biome;
-    if (!biome) return;
-    const fogCol = new THREE.Color(biome.fogColor || '#141d2e');
+    const atmo = mapMeta?.atmosphere || biome;
+    if (!atmo) return;
+    const fogCol = new THREE.Color(atmo.fogColor || '#141d2e');
     scene.background = fogCol;
     if (scene.fog) {
       scene.fog.color.copy(fogCol);
-      scene.fog.density = Math.min(0.00042, (biome.fogDensity || 0.006) * 0.045);
+      scene.fog.density = Math.min(0.00042, (atmo.fogDensity || 0.006) * 0.045);
     } else {
       scene.fog = new THREE.FogExp2(fogCol, 0.00028);
     }
-    if (world.lights?.sun && biome.sunTint) {
-      world.lights.sun.color.set(biome.sunTint);
+    if (world.lights?.sun && atmo.sunTint) {
+      world.lights.sun.color.set(atmo.sunTint);
     }
-    if (world.lights?.hemi && biome.ambientTint) {
-      world.lights.hemi.color.set(biome.ambientTint);
+    if (world.lights?.hemi && atmo.ambientTint) {
+      world.lights.hemi.color.set(atmo.ambientTint);
+    }
+    if (world.lights) {
+      const isIdx2 = activeMapId === 'index2';
+      if (world.lights.sun) world.lights.sun.intensity = isIdx2 ? 1.08 : 2.05;
+      if (world.lights.rim) world.lights.rim.intensity = isIdx2 ? 0.42 : 1.05;
+      if (world.lights.hemi) world.lights.hemi.intensity = isIdx2 ? 0.68 : 1.18;
     }
   }
 
@@ -601,17 +700,35 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
     player.heroRing = null;
   }
 
-  function loadWaystoneMap(waystone) {
+  function loadWaystoneMap(waystone, mapId = activeMapId) {
     activeWaystone = waystone || createWaystone(1, 'normal');
+    activeMapId = mapId || activeMapId || 'index';
+    const mapMeta = getMapById(activeMapId);
+
+    if (activeMapId === 'index2') {
+      if (!ashwake) {
+        ashwake = buildAshwakeWorld();
+        scene.add(ashwake.group);
+      }
+      if (world.root) world.root.visible = false;
+      ashwake.group.visible = true;
+      activeWalkability = ashwake;
+    } else {
+      if (world.root) world.root.visible = true;
+      if (ashwake) ashwake.group.visible = false;
+      activeWalkability = baseWalkability;
+    }
+
+    const spawn = (activeMapId === 'index2' && ashwake?.spawnPos) ? ashwake.spawnPos : (mapMeta.spawnPos || SPAWN_POS);
     clearLoot();
     combat.clear();
     vfx.clear();
 
-    const safe = walkability.findNearestWalkable(SPAWN_POS.x, SPAWN_POS.z, 22);
+    const safe = walkability.findNearestWalkable(spawn.x, spawn.z, 24);
     player.x = safe.x;
     player.z = safe.z;
     player.y = walkability.getHeight(player.x, player.z);
-    player.facing = -Math.PI * 0.25;
+    player.facing = mapMeta.spawnFacing ?? (-Math.PI * 0.25);
     player.dead = false;
     player.rolling = false;
     player.attackTimer = player.castTimer = 0;
@@ -628,24 +745,30 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
       for (const fl of (state.flasks || [])) fl.charges = fl.maxCharges || 60;
     }
 
-    applyBiomeAtmosphere(activeWaystone);
-    const summary = enemyManager.populateMap(activeWaystone, world.arenaData || walkability.arenaData);
+    applyBiomeAtmosphere(activeWaystone, mapMeta);
+    const summary = enemyManager.populateMap(
+      activeWaystone,
+      world.arenaData || baseWalkability.arenaData,
+      activeMapId,
+      activeMapId === 'index2' ? ashwake : null
+    );
 
     vfx.spawnShockwave(player.x, player.y, player.z, 190, 0x5be8ff, 0.6, 0.45);
     audio?.setBgm('combat');
     ui.pushToast(
-      `已踏入 T${activeWaystone.tier} ${activeWaystone.zoneName} · 魔物 ${summary.totalMonsters} 只 · 稀有 ${summary.rareCount} · 首领 ${summary.bossCount}`,
+      `已踏入【${mapMeta.name}】· T${activeWaystone.tier} ${activeWaystone.zoneName} · 魔物 ${summary.totalMonsters} 只 · 稀有 ${summary.rareCount} · 首领 ${summary.bossCount}`,
       'levelup',
       4200
     );
     return summary;
   }
 
-  function startSession(charState, waystone = null) {
+  function startSession(charState, waystone = null, mapId = 'index') {
     state = charState;
+    activeMapId = mapId || 'index';
     recomputeStats();
     setupHeroRig(state.classId);
-    loadWaystoneMap(waystone || state.waystones?.[0] || createWaystone(1, 'normal'));
+    loadWaystoneMap(waystone || state.waystones?.[0] || createWaystone(1, 'normal'), activeMapId);
     input.setEnabled(true);
     running = true;
     lastTs = performance.now();
@@ -654,7 +777,8 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
 
   function respawnPlayer() {
     if (!state || !playerStats) return;
-    const safe = walkability.findNearestWalkable(SPAWN_POS.x, SPAWN_POS.z, 22);
+    const spawn = (activeMapId === 'index2' && ashwake?.spawnPos) ? ashwake.spawnPos : SPAWN_POS;
+    const safe = walkability.findNearestWalkable(spawn.x, spawn.z, 24);
     player.x = safe.x;
     player.z = safe.z;
     player.y = walkability.getHeight(player.x, player.z);
@@ -869,7 +993,7 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
         const dx = player.x - d.x;
         const dz = player.z - d.z;
         const dist = Math.hypot(dx, dz);
-        if (dist <= 52) {
+        if (dist <= 95) {
           if (player.pendingLootId === d.id) player.pendingLootId = null;
           collectLootDrop(i);
           continue;
@@ -883,6 +1007,25 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
       }
 
       d.visual.group.position.set(d.x, d.y, d.z);
+      if (d.visual.model) {
+        const { mesh, shadow, phase, lean, height } = d.visual.model;
+        let flight = 0;
+        if (d.arcElapsed < d.arcDuration) {
+          d.arcElapsed = Math.min(d.arcDuration, d.arcElapsed + dt);
+          flight = 1 - d.arcElapsed / d.arcDuration;
+          d.visual.group.visible = true;
+          if (!flight) applyLootBeamVisibility(d);
+        }
+        const lift = 1.8 * (1 + Math.sin(t * 2.3 + phase));
+        const arc = 175 * flight * (1 - flight);
+        mesh.position.set((d.startX - d.x) * flight,
+          height + lift + (d.startY - d.y - height) * flight + arc,
+          (d.startZ - d.z) * flight);
+        mesh.rotation.set(-0.52 + 0.08 * Math.cos(t * 1.7 + phase) + flight * 3.8,
+          Math.sin(t * 1.18 + phase) * 0.66 + flight * 2.5, lean + 0.09 * Math.cos(t + phase), 'XYZ');
+        shadow.position.set(mesh.position.x, 1.5, mesh.position.z);
+        shadow.material.opacity = 0.93 - lift * 0.04 - arc * 0.014;
+      }
       d.visual.core.position.y = 10;
 
       const yaw = Math.atan2(
@@ -890,11 +1033,7 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
         camera.position.z - d.visual.group.position.z
       );
 
-      if (d.visual.iconMesh) {
-        d.visual.iconMesh.rotation.y = yaw;
-      }
-
-      if (d.visual.beam) {
+      if (d.visual.beam?.visible) {
         d.visual.beam.rotation.y = yaw;
 
         const meta = d.visual.beamMeta;
@@ -903,20 +1042,24 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
           const hWave = 1 + Math.sin(t * 2.5 + i * 1.1) * 0.035;
           const curH = meta.beamHeight * hWave;
           d.visual.beam.scale.set(meta.baseWidth * wWave, curH, 1);
-          d.visual.beam.position.y = curH * 0.46;
+          // Start the shaft just behind the top of the solid drop, keeping the
+          // blade, sockets and gem faces unobscured at the gameplay camera angle.
+          const raised = d.visual.model ? d.visual.model.height + 8 : 0;
+          const back = d.visual.model ? -5 : 0;
+          d.visual.beam.position.set(0, curH * 0.46 + raised, back);
 
           if (meta.beamPulse) {
             meta.beamPulse.rotation.y = yaw;
             const pWave = 1 + Math.sin(t * 4.5 + i) * 0.18;
             meta.beamPulse.scale.set(meta.baseWidth * 0.42 * pWave, curH * 0.96, 1);
-            meta.beamPulse.position.y = curH * 0.46;
+            meta.beamPulse.position.copy(d.visual.beam.position);
             meta.pulseMat.opacity = 0.36 + Math.sin(t * 5.2 + i * 1.3) * 0.22;
           }
 
           if (meta.baseGlow) {
-            const gScale = 16 + Math.sin(t * 3.8 + i) * 3.5;
+            const gScale = meta.glowSize * (1 + Math.sin(t * 3.8 + i) * 0.08);
             meta.baseGlow.scale.set(gScale, gScale, 1);
-            meta.baseGlowMat.opacity = 0.22 + Math.sin(t * 3.8 + i) * 0.1;
+            meta.baseGlowMat.opacity = 0.55 + Math.sin(t * 3.8 + i) * 0.1;
           }
 
           if (meta.motes) {
@@ -925,11 +1068,12 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
               const sway = Math.sin(t * 3.4 + m.swayPhase) * 6;
               m.mesh.position.set(
                 Math.cos(yaw) * sway,
-                12 + phase * (meta.beamHeight * 0.82),
-                -Math.sin(yaw) * sway
+                raised + 12 + phase * (meta.beamHeight * 0.82),
+                back - Math.sin(yaw) * sway
               );
-              const s = Math.sin(phase * Math.PI) * 3.2 + 0.4;
-              m.mesh.scale.setScalar(s);
+              const s = Math.sin(phase * Math.PI) * 2.2 + 0.25;
+              m.mesh.scale.set(s, s * 1.65, s);
+              m.mesh.rotation.z = Math.PI / 4;
               m.mesh.rotation.y = t * 2.5 + m.swayPhase;
               m.mat.opacity = Math.sin(phase * Math.PI) * 0.92;
             }
@@ -1000,7 +1144,8 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
     if (showLootLabels) {
       for (const d of lootDrops) {
         if (Math.hypot(d.x - player.x, d.z - player.z) > 950) continue;
-        const proj = projectToScreen(d.x, d.y + 34, d.z);
+        if (d.arcElapsed < d.arcDuration) continue;
+        const proj = projectToScreen(d.x, d.y + (d.visual.model ? 0 : 12), d.z);
         if (!proj.onScreen) continue;
         lootSnap.push({
           id: d.id,
@@ -1061,6 +1206,7 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
       skillSlots: skillSlotsSnap,
       equipment: state.equipment,
       inventory: state.inventory,
+      stash: state.stash,
       currencies: state.currencies,
       ownedActiveSkills: state.ownedActiveSkills,
       ownedSupportGems: state.ownedSupportGems,
@@ -1068,14 +1214,18 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
       waystones: state.waystones,
       buffs: state.buffs || [],
       zone: {
+        mapId: activeMapId,
         tier: activeWaystone?.tier || 1,
-        name: activeWaystone?.zoneName || '裂星外苑',
+        name: activeMapId === 'index2' ? '烬醒古港 · Index2' : (activeWaystone?.zoneName || '裂星外苑'),
         monsterLevel: activeWaystone?.monsterLevel || 1,
         raresRemaining: zStatus.raresRemaining,
         bossesRemaining: zStatus.bossesRemaining,
         cleared: zStatus.cleared,
         escalationStage: zStatus.escalationStage || 1,
       },
+      mapWidth: activeMapId === 'index2' && ashwake ? ashwake.mapWidth : 3840,
+      mapDepth: activeMapId === 'index2' && ashwake ? ashwake.mapDepth : 3840,
+      minimapImage: activeMapId === 'index2' && ashwake ? ashwake.minimapCanvas : null,
       gmGodMode,
       gmNoShake,
       boss: boss
@@ -1155,7 +1305,11 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
     vfx.update(dt);
     updateCamera(dt);
 
-    world.update?.(dt, elapsedTime, camera, { x: player.x, y: player.y, z: player.z });
+    if (activeMapId === 'index2' && ashwake) {
+      ashwake.update(elapsedTime);
+    } else {
+      world.update?.(dt, elapsedTime, camera, { x: player.x, y: player.y, z: player.z });
+    }
     renderer.render(scene, camera);
 
     const snapshot = buildSnapshot();
@@ -1185,6 +1339,7 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
   return {
     startSession,
     loadWaystoneMap,
+    setBeamSettings,
     respawnPlayer,
     recomputeStats,
     castSkillSlot,
@@ -1280,6 +1435,16 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
           ui.pushToast(`GM：已在脚下生成 ${drops.length} 件战利品`, 'unique', 2000);
           break;
         }
+        case 'gearShowcase': {
+          gearShowcase().forEach((item, i) => {
+            const col = i % 6, row = Math.floor(i / 6);
+            spawnLootDrop(makeEquipmentDrop(item), player.x, player.z, {
+              x: player.x + (col - 2.5) * 84,
+              z: player.z + [-174, -68, 51, 142][row],
+            });
+          });
+          break;
+        }
         case 'spawnWaystone': {
           const tier = Math.max(1, Math.min(10, Number(payload.tier) || (activeWaystone?.tier || 1) + 1));
           const ws = createWaystone(tier, 'rare');
@@ -1358,6 +1523,26 @@ export async function createWorldLoop({ canvas, bridge, audio, ui, onStateChange
             spawnLootDrop(makeEquipmentDrop(it), player.x, player.z);
           }
           ui.pushToast(`GM：已在脚下掉落 ${items.length} 件极品暗金装备！`, 'unique', 2200);
+          break;
+        }
+        case 'equipGmOneShot': {
+          const gmWpn = generateItem({ ilvl: 85, pinkId: 'pink_gm_oneshot' });
+          state.equipment.weapon = gmWpn;
+          recomputeStats();
+          audio?.play('champion.levelup', { volume: 0.9 });
+          ui.pushToast('⚡ 已穿戴【GM裁决·一念灭世神器】— 命中即秒杀！', 'mythic', 3200);
+          break;
+        }
+        case 'giveGmOneShot': {
+          const gmWpn = generateItem({ ilvl: 85, pinkId: 'pink_gm_oneshot' });
+          if (canStore(state.inventory, gmWpn)) {
+            state.inventory.push(gmWpn);
+            ui.pushToast('⚡ 已将【GM裁决·一念灭世神器】放入背包！', 'mythic', 2800);
+          } else {
+            spawnLootDrop(makeEquipmentDrop(gmWpn), player.x, player.z);
+            ui.pushToast('⚡ 背包已满，已将 GM 秒杀神器掉落在脚下！', 'mythic', 2800);
+          }
+          audio?.play('champion.levelup', { volume: 0.85 });
           break;
         }
         case 'dropMythicGear': {

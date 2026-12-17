@@ -60,10 +60,13 @@ export function createGmPanel(rootEl, { callbacks, onClose }) {
           <button type="button" class="poe-btn" data-gm="addGold" data-amount="10000">星币 +10,000</button>
           <button type="button" class="poe-btn" data-gm="addCurrencies" data-amount="20">全通货 +20</button>
           <button type="button" class="poe-btn" data-gm="spawnLoot">脚下掉落随机战利品</button>
+          <button type="button" class="poe-btn" data-gm="gearShowcase">掉落 24 款装备</button>
           <button type="button" class="poe-btn" data-gm="dropGodlikeGear">掉落极品装备</button>
           <button type="button" class="poe-btn poe-btn-crimson" data-gm="dropMythicGear">掉落赤红神话装备</button>
           <button type="button" class="poe-btn" data-gm="equipGodlikeGear">一键穿戴暗金装备</button>
           <button type="button" class="poe-btn poe-btn-crimson" data-gm="equipMythicGear">一键穿戴赤红神装</button>
+          <button type="button" class="poe-btn" style="border-color:#ec4899;color:#ff94d4;background:linear-gradient(180deg,rgba(120,30,85,0.72),rgba(60,15,45,0.85));" data-gm="equipGmOneShot">⚡ 一键穿戴GM秒杀神器</button>
+          <button type="button" class="poe-btn" style="border-color:#ec4899;color:#ff94d4;" data-gm="giveGmOneShot">⚡ 发放GM秒杀神器到背包</button>
           <button type="button" class="poe-btn" data-gm="spawnWaystone" data-tier="${Math.min(10, (z.tier || 1) + 1)}">
             发放 T${Math.min(10, (z.tier || 1) + 1)} 稀有碑石
           </button>
@@ -96,6 +99,7 @@ export function createGmPanel(rootEl, { callbacks, onClose }) {
     if (btn.dataset.tier) payload.tier = Number(btn.dataset.tier);
     if (btn.dataset.rarity) payload.rarity = btn.dataset.rarity;
     callbacks.onGmAction?.(action, payload);
+    if (action === 'gearShowcase') onClose?.();
   });
 
   return {

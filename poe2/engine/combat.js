@@ -79,13 +79,21 @@ export function createCombatEngine({
 
   function dealSkillHitToMonster(monster, eff, playerStats, fromX, fromZ, { knockback = 0, dmgScale = 1.0 } = {}) {
     if (!monster || monster.dead) return false;
-    const { amount, isCrit } = rollHitDamage(eff, playerStats);
-    const scaled = Math.max(1, Math.round(amount * dmgScale));
+    const isOneShot = Boolean(playerStats?.hasGmOneShot);
+    const hit = rollHitDamage(eff, playerStats);
+    const isCrit = isOneShot ? true : hit.isCrit;
+    const scaled = isOneShot
+      ? Math.max(999999999, Math.round((monster.maxHp || 1000) * 10))
+      : Math.max(1, Math.round(hit.amount * dmgScale));
 
     // Ignite / Chill / Shock / Chaos DoT
     const willIgnite = (eff.igniteChance || 0) > 0 && Math.random() < eff.igniteChance;
     const willChill = (eff.chillChance || 0) > 0 && Math.random() < eff.chillChance;
     const willShock = (eff.shockChance || 0) > 0 && Math.random() < eff.shockChance;
+
+    const finalKnockback = (playerStats?.classId === 'kiri' || eff?.tags?.includes('bow')) && !eff?.allowKnockback
+      ? 0
+      : knockback;
 
     let totalDealt = 0;
     const res = enemyManager.applyDamageToMonster(monster, scaled, {
@@ -97,7 +105,7 @@ export function createCombatEngine({
       chaosDotDps: eff.dotDps || 0,
       chaosDotDuration: eff.dotDuration || 4.0,
       spreadOnDeath: eff.spreadOnDeath || false,
-      knockback,
+      knockback: finalKnockback,
       fromX,
       fromZ,
     });

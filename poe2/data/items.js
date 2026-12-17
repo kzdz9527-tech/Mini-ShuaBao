@@ -1,23 +1,19 @@
 // Path of Starglade (星穹流放) — Equipment Bases, Affixes (T1-T5), Currencies & Handcrafted Uniques
 
 export const EQUIPMENT_SLOTS = [
-  'helmet', 'shoulder', 'body', 'gloves', 'belt', 'weapon',
-  'amulet', 'ring', 'ring2', 'pants', 'boots', 'offhand',
+  'helmet', 'body', 'gloves', 'weapon',
+  'amulet', 'ring', 'belt', 'boots',
 ];
 
 export const SLOT_LABELS = {
   weapon: '武器',
-  offhand: '副手',
   helmet: '头盔',
-  shoulder: '护肩',
   body: '胸甲',
   gloves: '护手',
   belt: '腰带',
-  pants: '护腿',
   boots: '战靴',
   amulet: '项链',
-  ring: '左戒',
-  ring2: '右戒',
+  ring: '戒指',
 };
 
 export const RARITIES = {
@@ -328,11 +324,11 @@ export const BASE_ITEMS = [
     implicit: { stat: 'iir', value: 18, text: '物品稀有度 +18%' },
   },
 
-  // Offhands / Quivers / Focuses
+  // Use the existing belt and weapon sockets for a hip quiver and casting focus.
   {
     id: 'offhand_quiver',
     name: '破空星羽箭袋',
-    slot: 'offhand',
+    slot: 'belt',
     minIlvl: 1,
     iconIndex: 4,
     implicit: { stat: 'attackSpeedPct', value: 10, text: '攻击速度 +10%' },
@@ -340,7 +336,7 @@ export const BASE_ITEMS = [
   {
     id: 'offhand_focus',
     name: '星界辉光法珠',
-    slot: 'offhand',
+    slot: 'weapon',
     minIlvl: 5,
     iconIndex: 5,
     implicit: { stat: 'increasedSpellDamage', value: 24, text: '法术伤害 +24%' },
@@ -1510,7 +1506,7 @@ export const MYTHIC_ITEMS = [
     englishName: 'Starfall Celestial Offhand',
     baseId: 'offhand_quiver',
     baseName: '破空星羽箭袋',
-    slot: 'offhand',
+    slot: 'belt',
     rarity: 'mythic',
     iconIndex: 4,
     implicit: { stat: 'attackSpeedPct', value: 16, text: '攻击速度 +16%' },
@@ -1755,6 +1751,28 @@ export const PINK_ITEMS = [
     uniqueEffectId: 'chaos_heart',
     uniqueEffectDesc: '【至臻粉威】全属性与元素暴伤突破天际，续航无尽。',
     flavorText: '“星界诞生之初的第一缕粉霞。”',
+  },
+  {
+    id: 'pink_gm_oneshot',
+    name: 'GM裁决·一念灭世神器',
+    englishName: 'GM Supreme Annihilator',
+    baseId: 'wpn_gale_bow',
+    baseName: 'GM至高神兵',
+    slot: 'weapon',
+    rarity: 'pink',
+    iconIndex: 3,
+    implicit: { stat: 'attackSpeedPct', value: 100, text: '攻击与施法速度 +100%' },
+    mods: [
+      { id: 'gm_os_1', kind: 'prefix', stat: 'flatAttackDamage', value: 999999, tier: 1, text: '攻击附加点伤 +999,999' },
+      { id: 'gm_os_2', kind: 'prefix', stat: 'increasedDamage', value: 99999, tier: 1, text: '全域伤害 +99,999%' },
+      { id: 'gm_os_3', kind: 'prefix', stat: 'extraProjectiles', value: 5, tier: 1, text: '投射物数量 +5' },
+      { id: 'gm_os_4', kind: 'suffix', stat: 'critChance', value: 100, tier: 1, text: '暴击率 +100%' },
+      { id: 'gm_os_5', kind: 'suffix', stat: 'critMulti', value: 9999, tier: 1, text: '暴击伤害倍率 +9,999%' },
+      { id: 'gm_os_6', kind: 'suffix', stat: 'moveSpeedPct', value: 100, tier: 1, text: '移动速度 +100%' },
+    ],
+    uniqueEffectId: 'gm_oneshot',
+    uniqueEffectDesc: '【GM至高权柄】无视一切护甲与抗性，任何攻击或技能命中敌人必定直接一击秒杀！',
+    flavorText: '“GM 降临，万物一念归零。”',
   },
 ];
 
